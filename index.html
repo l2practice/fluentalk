@@ -2175,6 +2175,11 @@ function renderClassroomUI(c) {
         </div>
         <button class="btn btn-primary btn-sm" onclick="copyText('${cur.ClassID}')">📋 Copy</button>
         <div style="font-size:12px;color:var(--g600);flex:1;min-width:180px">Students who register with this code join <strong>${cur.ClassName||cur.ClassID}</strong> immediately.</div>
+        <label style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--g600)">Week 1 starts</span>
+          <input type="date" class="search-inp" value="${_h(cur.WeekStart||'')}" onchange="saveClassStart('${cur.ClassID}',this.value)" title="Any day of week 1. Test Simulation names are Wxx-Txx from this week.">
+          <span id="cls-week-now" style="font-size:11px;color:var(--g600)">${cur.WeekStart ? 'This week: W' + pad2(classWeekNo(cur.WeekStart)) : 'Not set — tests are numbered from the week the class was created'}</span>
+        </label>
         <button class="btn btn-outline btn-sm" style="color:var(--red)" onclick="archiveClass('${cur.ClassID}','${String(cur.ClassName||cur.ClassID).replace(/'/g,'&#39;')}')">Archive class</button>
       </div>`;
     })()}
@@ -2273,6 +2278,16 @@ async function archiveStudent(studentId) {
   } catch(e) { toast(e.message, 'error'); }
 }
 
+async function saveClassStart(classId, weekStart) {
+  try {
+    const res = await gasCall('teacher.setClassStart', { classId, weekStart });
+    if (!res.success) { toast(res.error, 'error'); return; }
+    const cl = _teacherClasses.find(c => c.ClassID === classId); if (cl) cl.WeekStart = weekStart;
+    const el = document.getElementById('cls-week-now');
+    if (el) el.textContent = weekStart ? 'This week: W' + pad2(classWeekNo(weekStart)) : 'Not set';
+    toast('Saved' + (weekStart ? ' — this week is W' + pad2(classWeekNo(weekStart)) : ''), 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
 async function archiveClass(classId, className) {
   if (!confirm('Archive "' + className + '"?\n\nThe class code will stop working for new registrations. Existing students keep their accounts and history.')) return;
   try {
@@ -3000,9 +3015,9 @@ const PROG_MAX_ROWS = 3;
 // A Test Simulation row has no topics or deadline: it is a From–To date
 // range (default: the last two weeks), counting the tests done in it.
 function progRow(type, days) {
-  const to = new Date(), from = new Date(to);
-  from.setDate(from.getDate() - 13);
-  return { type: type || '', topics: ['', '', ''], days: days || 6, from: localDateInputValue(from), to: localDateInputValue(to) };
+  const from = mondayOf(new Date()), to = new Date(from);
+  to.setDate(to.getDate() + 6);
+  return { type: type || '', topics: ['', '', ''], days: days || 6, from: localDateInputValue(from), to: localDateInputValue(to), name: '' };
 }
 function progQDefault() { return [progRow('homework')]; }   // one row; "Add row" adds up to three
 let _progQ = progQDefault(), _progTopicsBy = {};   // topic lists per mode, for the chosen class
@@ -3012,6 +3027,16 @@ const progTestOnly = () => { const a = progActive(); return a.length > 0 && a.ev
 let _simFromDate = '', _simToDate = '', _simSelectedStudent = '', _simCompareIds = [], _simSearchQuery = '', _simCompareSearchQuery = '';
 let _simSortCol = 'StudentName', _simSortDir = 1;
 
+// Monday 00:00 (local time) of the week that holds `d`.
+function mondayOf(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+// Week n of a class whose week 1 holds `start` (YYYY-MM-DD or ISO time); 0 if unknown.
+function classWeekNo(start, when) {
+  if (!start) return 0;
+  const a = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(start) ? start + 'T00:00:00' : start);
+  if (isNaN(a)) return 0;
+  return Math.round((mondayOf(when || new Date()) - a) / 604800000) + 1;
+}
+const pad2 = n => String(n).padStart(2, '0');
 function localDateInputValue(date) {
   const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 10);
@@ -3150,7 +3175,7 @@ function renderSimulationProgress(c) {
       <td style="font-weight:600">${_h(r.StudentName||'—')}</td>
       <td>${r.ClassID?`<div style="font-weight:600;font-size:12px">${_h(r.ClassName||classNameOf(r.ClassID))}</div><div style="font-size:10px;color:var(--g400);font-family:var(--fm)">${_h(r.ClassID)}</div>`:'—'}</td>
       <td><span class="badge badge-blue" title="Full Part 1–2–3 mock test">${ic('exam')}Test Sim</span></td>
-      <td style="font-weight:600;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Test Simulation</td>
+      <td style="font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_h(ordered.map(s=>s.TestName).filter(Boolean).join(', '))}">${_h(ordered.map(s=>s.TestName).filter(Boolean).join(', ')||'Test Simulation')}</td>
       <td style="font-size:12px;white-space:nowrap">${_simFromDate||'—'}</td><td style="font-size:12px;white-space:nowrap">${_simToDate||'—'}</td>
       <td style="font-size:12px">${last?.DurationMin?`${_h(last.DurationMin)}m`:'—'}</td>
       <td style="text-align:center">${simAttemptCountMarkup(ordered.length)}</td>
@@ -3379,7 +3404,7 @@ function showProgressDetail(rowIdx) {
           <div class="qacc">
             <div class="qacc-hdr">
               <div class="qa-n">${s.AttemptNo||si+1}</div>
-              <div class="qa-q" style="flex:1">${fmtDT(s.StartTime)} · ${s.DurationMin||0} min${s.Late ? ' <span class="badge badge-late">Trễ hạn</span>' : ''}</div>
+              <div class="qa-q" style="flex:1">${s.TestName ? '<strong>' + _h(s.TestName) + '</strong> · ' : ''}${fmtDT(s.StartTime)} · ${s.DurationMin||0} min${s.Late ? ' <span class="badge badge-late">Trễ hạn</span>' : ''}</div>
               ${String(s.Type) === 'test'
                 ? `${s.Overall ? `<div class="qa-band">${s.Overall}</div>` : '<span style="font-size:11px;color:var(--g400)">not graded</span>'}
                   <button class="btn btn-outline btn-sm" style="color:var(--green-d)" onclick="tsOpenDoc('${_h(s.DocUrl || '')}','${s.SessionID}',true,'${_h(row.StudentID)}')">📄 Open Docs</button>`
@@ -3423,7 +3448,7 @@ async function exportSessions() {
     // export, the full report (whole roster, status, scores, improvement, Doc
     // links). taskType/topics/sinceDays are the rows merged, for an older Code.gs.
     const queries = progActive().map(q => q.type === 'test'
-      ? { taskType: 'test', topics: [], sinceDays: progTestDays(q), from: q.from || '', to: q.to || '' }
+      ? { taskType: 'test', topics: [], sinceDays: q.name ? 0 : progTestDays(q), from: q.name ? '' : q.from || '', to: q.name ? '' : q.to || '', testName: q.name || '' }
       : { taskType: q.type, topics: q.topics.filter(Boolean), sinceDays: q.days });
     const types = [...new Set(queries.map(q => q.taskType))];
     const topics = [...new Set(queries.flatMap(q => q.topics))];
@@ -7557,8 +7582,11 @@ function progSearchHtml() {
       </select>`;
     const date = (key, label) => `<label class="prog-q-date"><span>${label}</span>
         <input type="date" class="search-inp" value="${_h(q[key] || '')}" aria-label="Row ${i + 1} ${label} date" onchange="_progQ[${i}].${key}=this.value"></label>`;
+    const names = _progTopicsBy.test || [];
     const cells = q.type === 'test'
-      ? date('from', 'From') + date('to', 'To') + '<span></span><span></span>'
+      ? date('from', 'From') + date('to', 'To') + `<select class="search-inp" aria-label="Row ${i + 1} test name" title="A test name ignores the dates" onchange="_progQ[${i}].name=this.value">
+          ${opt('', 'All test names', !q.name)}${names.map(t => opt(t.topic, t.topic, q.name === t.topic)).join('')}
+        </select><span></span>`
       : [0, 1, 2].map(k => `<select class="search-inp" aria-label="Row ${i + 1} topic ${k + 1}" ${q.type ? '' : 'disabled'} onchange="_progQ[${i}].topics[${k}]=this.value">
         ${!q.type ? opt('', '—', true) : opt('', 'None', !q.topics[k]) + topics.map(t => opt(t.topic, t.topic, q.topics[k] === t.topic)).join('')}
       </select>`).join('') + `
@@ -7571,17 +7599,18 @@ function progSearchHtml() {
       ${i ? `<button class="prog-q-x" title="Remove this row" aria-label="Remove row ${i + 1}" onclick="progRemoveRow(${i})">×</button>` : '<span></span>'}`;
   }).join('');
   return `<div class="prog-q">
-      ${lbl('Mode')}${lbl('Topic 1')}${lbl('Topic 2')}${lbl('Topic 3')}${lbl('Time')}<span></span>
+      ${_progQ.every(q => q.type === 'test') ? lbl('Mode') + lbl('From') + lbl('To') + lbl('Test name') + '<span></span>'
+        : lbl('Mode') + lbl('Topic 1 · From') + lbl('Topic 2 · To') + lbl('Topic 3 · Test name') + lbl('Time')}<span></span>
       ${rows}
     </div>
     <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap">
       <button class="btn btn-primary" onclick="loadProgressResults()">${ic('progress')}Load results</button>
       ${_progQ.length < PROG_MAX_ROWS ? `<button class="btn btn-outline btn-sm" onclick="progAddRow()">+ Add row</button>` : ''}
-      <span style="font-size:12px;color:var(--g500)">Topics left as None = all topics of that mode. Test Simulation: tests done between the two dates. · Để None = mọi topic; Test Simulation tính theo khoảng ngày.</span>
+      <span style="font-size:12px;color:var(--g500)">Topics left as None = all topics of that mode. Test Simulation: tests done between the two dates (Monday–Sunday of this week by default), or one test name. · Để None = mọi topic; Test Simulation tính theo khoảng ngày hoặc theo tên bài.</span>
     </div>`;
 }
 async function progLoadTopics() {
-  const need = [...new Set(progActive().map(q => q.type))].filter(t => t !== 'test' && !_progTopicsBy[t]);
+  const need = [...new Set(progActive().map(q => q.type))].filter(t => !_progTopicsBy[t]);
   await Promise.all(need.map(async t => {
     try {
       const r = await gasCall('teacher.getClassTopics', { classId: _progFilter, taskType: t });
@@ -7608,10 +7637,10 @@ function progInRange(s, q) {
   if (Number.isNaN(d.getTime())) return false;
   return (!q.from || d >= new Date(q.from + 'T00:00:00')) && (!q.to || d <= new Date(q.to + 'T23:59:59.999'));
 }
-const progKey = q => q.type === 'test' ? 'test|' + progTestDays(q) : q.type + '|' + q.days;
+const progKey = q => q.type === 'test' ? 'test|' + (q.name ? 0 : progTestDays(q)) : q.type + '|' + q.days;
 async function progFetchSessions() {
   const act = progActive(), byKey = {};
-  act.forEach(q => { byKey[progKey(q)] = { taskType: q.type, sinceDays: q.type === 'test' ? progTestDays(q) : q.days }; });
+  act.forEach(q => { byKey[progKey(q)] = { taskType: q.type, sinceDays: q.type === 'test' ? (q.name ? 0 : progTestDays(q)) : q.days }; });
   const keys = Object.keys(byKey);
   const res = await Promise.all(keys.map(k => gasCall('teacher.getAllSessions', Object.assign({ classId: _progFilter }, byKey[k]))));
   res.forEach(r => { if (!r || r.success === false) throw new Error((r && r.error) || 'load failed'); });
@@ -7620,7 +7649,7 @@ async function progFetchSessions() {
     const rows = res[keys.indexOf(progKey(q))].data || [];
     const topics = q.type === 'test' ? [] : q.topics.filter(Boolean).map(t => t.toLowerCase());
     rows.forEach(s => {
-      if (q.type === 'test' && !progInRange(s, q)) return;
+      if (q.type === 'test' && (q.name ? String(s.TestName || '') !== q.name : !progInRange(s, q))) return;
       if (topics.length && !topics.includes(String(s.Topic || '').toLowerCase())) return;
       const id = s.SessionID || (s.StudentID + '|' + s.StartTime + '|' + s.Topic);
       if (seen.has(id)) return;
@@ -7633,11 +7662,13 @@ async function progFetchSessions() {
 function loadProgressResults() {
   if (!progActive().length) { toast('Choose at least one mode.', 'error'); return; }
   const tests = progActive().filter(q => q.type === 'test');
-  if (tests.some(q => q.from && q.to && q.from > q.to)) { toast('From date must be on or before To date.', 'error'); return; }
+  if (tests.some(q => !q.name && q.from && q.to && q.from > q.to)) { toast('From date must be on or before To date.', 'error'); return; }
   if (progTestOnly()) {
-    // The test view filters by its own From–To dates: the rows' range.
-    _simFromDate = tests.some(q => !q.from) ? '' : tests.map(q => q.from).sort()[0];
-    _simToDate = tests.some(q => !q.to) ? '' : tests.map(q => q.to).sort().slice(-1)[0];
+    // The test view filters by its own From–To dates: the rows' range; a test
+    // name was already applied when loading, so no dates then.
+    const dated = tests.filter(q => !q.name);
+    _simFromDate = !dated.length || dated.some(q => !q.from) ? '' : dated.map(q => q.from).sort()[0];
+    _simToDate = !dated.length || dated.some(q => !q.to) ? '' : dated.map(q => q.to).sort().slice(-1)[0];
     _simSelectedStudent = ''; _simCompareIds = []; _simCompareOpen = false;
   }
   _progMode=''; _progLoaded=true; _progReload=true;

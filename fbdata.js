@@ -10,7 +10,8 @@
 // Collections (see firestore.rules):
 //   users/{uid}            profile: studentId, fullName, email, classId, dob, phone, role, status
 //   loginIndex/{sha256}    sha256(lowercased email) → { sid }  (sign in with email)
-//   classes/{ClassID}      ClassID, ClassName, AcademicYear, Semester, TeacherName, Status, CreatedAt
+//   classes/{ClassID}      ClassID, ClassName, AcademicYear, Semester, TeacherName, Status, CreatedAt,
+//                          WeekStart (YYYY-MM-DD, any day of week 1; names tests Wxx-Txx)
 //   assignments/{AssignID} Title, Part, Questions(JSON), Deadline(ISO), AssignedClasses, classes[], Status,
 //                          ext: { classes: {ClassID: ISO}, students: {uid: ISO} }
 //   library/{LibID}        Title, Part, Questions(JSON), Tags, CreatedAt, UsedCount
@@ -232,6 +233,23 @@ async function myRows() {
   const d = await fs.doc('progress/' + u.uid).get();
   return itemsOf(d.exists ? d.data() : null);
 }
+// For naming a test Wxx-Txx: the class's week 1 and this student's tests.
+async function testWeek() {
+  const u = await me();
+  const [cls, rows] = await Promise.all([fs.doc('classes/' + up(u.classId)).get(), myRows()]);
+  const c = cls.exists ? cls.data() : {};
+  return ok({ weekStart: c.WeekStart || '', createdAt: c.CreatedAt || '',
+    tests: rows.filter(isTestRow).map(s => ({ StartTime: s.StartTime, TestName: s.TestName || '' })) });
+}
+async function setClassStart(p) {
+  const ref = fs.doc('classes/' + up(p.classId));
+  if (!(await ref.get()).exists) return fail('Class not found.');
+  const d = String(p.weekStart || '');
+  if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return fail('Use a date like 2026-11-09.');
+  await ref.update({ WeekStart: d });
+  forget('classes');
+  return ok();
+}
 async function myAssignments() {
   const u = await me();
   const qs = await fs.collection('assignments').where('classes', 'array-contains-any', [up(u.classId), 'ALL']).get();
@@ -388,7 +406,8 @@ async function saveResult(p) {
       Type: p.type || 'homework', StartTime: p.startTime || now, EndTime: p.endTime || now,
       DurationMin: p.durationMin || 0, RetryCount: p.retryCount || 0, AttemptNo: attemptNo,
       IsMilestone: isMilestone, Overall: p.overall || '', FC: p.fc || '', LR: p.lr || '', GR: p.gr || '', P: p.p || '',
-      GradedBy: p.gradedBy || ''
+      GradedBy: p.gradedBy || '',
+      TestName: String(p.testName || '').replace(/[^\w -]/g, '').trim().slice(0, 20)
     };
     tx.set(sessRef, Object.assign({}, light, {
       uid: u.uid,
@@ -711,6 +730,12 @@ async function getAllSessions(p) {
 }
 async function getClassTopics(p) {
   const taskType = String(p.taskType || 'homework');
+  if (taskType === 'test') {          // test names (Wxx-Txx) used in this class, newest first
+    let rows = [];
+    (await progressDocs(p.classId)).forEach(d => { rows = rows.concat(itemsOf(d)); });
+    const names = [...new Set(rows.filter(isTestRow).map(s => String(s.TestName || '').trim()).filter(Boolean))];
+    return ok({ data: names.sort().reverse().map(t => ({ topic: t, sessions: null, students: null })) });
+  }
   if (taskType === 'homework') {
     const seen = {};
     (await allLibrary()).forEach(x => { const t = String(x.Title || '').trim(); if (t) seen[t] = true; });
@@ -865,7 +890,8 @@ const ACTIONS = {
   'student.getPeerComparison': getPeerComparison, 'student.getJamTopics': getJamTopics,
   'student.requestExtension': selfExtend, 'student.selfExtend': selfExtend,
   'speak.findExisting': findExisting, 'speak.saveResult': saveResult, 'speak.regradeTest': regradeTest,
-  'speak.reportPron': reportPron, 'speak.pronPolicy': pronPolicy,
+  'speak.reportPron': reportPron, 'speak.pronPolicy': pronPolicy, 'speak.testWeek': testWeek,
+  'teacher.setClassStart': setClassStart,
   'teacher.getPronReports': getPronReports, 'teacher.setPronReport': setPronReport, 'teacher.deletePronReport': deletePronReport,
   'teacher.getClasses': getClasses, 'teacher.createClass': createClass,
   'teacher.setClassStatus': setClassStatus, 'teacher.archiveClass': p => setClassStatus({ classId: p.classId, status: 'Archived' }),

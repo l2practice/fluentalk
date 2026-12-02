@@ -215,9 +215,15 @@ function openTestSim() {
       </div>
       <div id="ts-voice-st" style="font-size:12px;margin-top:6px"></div>
     </div>
+    <div class="card ts-box">
+      <label class="ts-box-title" for="ts-name">Test name · Tên bài</label>
+      <div class="ts-box-sub" style="margin-bottom:8px">Wxx = week of your course, Txx = your test number this week. Change it only if your teacher asks. · Wxx = tuần của khoá học, Txx = bài thứ mấy trong tuần.</div>
+      <input id="ts-name" class="form-input" maxlength="20" style="max-width:220px;font-family:var(--fm);font-weight:700" placeholder="W01-T01" oninput="this.dataset.touched=1">
+    </div>
     <div id="ts-errors" class="ts-errors"></div>
     <button class="btn btn-primary" id="ts-start" style="width:100%;justify-content:center;padding:14px;font-size:1rem" onclick="tsStart()">${ic('rocket')}Start the test</button>`;
   tsOnInput(true);
+  tsSuggestName();
   tsVoiceMenu();
   Voice.onVoices = tsVoiceMenu;
 }
@@ -254,6 +260,20 @@ function tsSleep(ms) {
 }
 function tsGuard() { if (TS.stopped) throw TS_STOP; }
 
+// Wxx-Txx: the week of the course (from the class's "Week 1 starts", or the
+// week it was created) and this student's test number in that week.
+async function tsSuggestName() {
+  try {
+    const r = await gasCall('speak.testWeek');
+    if (!r || !r.success) return;
+    const start = r.weekStart || String(r.createdAt || '').slice(0, 10);
+    const mon = mondayOf(new Date());
+    const n = (r.tests || []).filter(t => new Date(t.StartTime) >= mon).length + 1;
+    const wk = classWeekNo(start);
+    const el = document.getElementById('ts-name');
+    if (el && !el.dataset.touched) el.value = (wk > 0 ? 'W' + pad2(wk) + '-' : '') + 'T' + pad2(n);
+  } catch (e) { console.warn('[test] name', e); }
+}
 // The examiner voice menu: "Automatic" (the most natural voice that works
 // here) or one of this device's English voices, natural ones marked ★.
 function tsVoiceMenu() {
@@ -309,6 +329,7 @@ async function tsStart() {
   try { TS.ac = new (window.AudioContext || window.webkitAudioContext)(); TS.ac.resume?.(); } catch (e) { TS.ac = null; }
 
   Object.assign(TS, { on: true, stopped: false, recs: [], trq: Promise.resolve(), done: 0, waiters: [], keyBad: false, limitShown: false, rateDead: false, retrying: false, t0: new Date().toISOString(), grades: {}, reports: {} });
+  TS.name = String(document.getElementById('ts-name')?.value || '').replace(/[^\w -]/g, '').trim().slice(0, 20);
   TS.plan = tsBuildPlan(r.p1, r.cards, r.pool);
   TS.steps = TS.plan.part1.reduce((n, t) => n + t.qs.length, 0) + 1 + TS.plan.part3.length;
   TS.step = 0;
@@ -867,7 +888,7 @@ async function tsGradeAndSave(answered, missing) {
   let recordedNo = attemptNo;
   try {
     const saved = await saveAttempt({
-      assignId: '', topic: TS_TOPIC, part: 'test', mode: 'test', type: 'test',
+      assignId: '', topic: TS_TOPIC, part: 'test', mode: 'test', type: 'test', testName: TS.name || '',
       startTime: TS.t0, endTime: new Date().toISOString(),
       durationMin: Math.max(1, Math.round((Date.now() - new Date(TS.t0)) / 60000)),
       retryCount: attemptNo - 1, attemptNo, isMilestone: graded,
