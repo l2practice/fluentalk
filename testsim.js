@@ -172,7 +172,7 @@ function tsSaveDraft() {
   try { localStorage.setItem(tsDraftKey(), JSON.stringify({ p1: document.getElementById('ts-p1').value, p2: document.getElementById('ts-p2').value, p3: document.getElementById('ts-p3').value })); } catch (e) {}
 }
 
-function openTestSim() {
+function openTestSim(taskId) {
   if (gateBlocked()) return;
   tsInjectStyles();
   const d = tsLoadDraft();
@@ -183,6 +183,11 @@ function openTestSim() {
     <p style="font-size:13px;color:var(--g600);margin-bottom:18px;line-height:1.6">Paste your question bank into the three boxes. The app picks
       <strong>3 Part 1 topics (10–12 questions)</strong>, <strong>1 Part 2 cue card</strong> and <strong>5–6 Part 3 questions</strong>,
       then runs the test like the real exam room, in full screen. It takes about 11–14 minutes.</p>
+    <div class="card ts-box">
+      <div class="ts-box-hd"><span class="ts-num">${ic('exam')}</span><div><div class="ts-box-title">Your test · Chọn bài</div>
+        <div class="ts-box-sub">Choose the test your teacher opened. Each time you take it counts as one more try. · Chọn bài GV đã mở; mỗi lần thi được tính thêm một lượt.</div></div></div>
+      <div id="ts-tasks" class="ts-tasks"><div class="ts-box-sub">Loading…</div></div>
+    </div>
 
     <div class="card ts-box">
       <div class="ts-box-hd"><span class="ts-num">1</span><div><div class="ts-box-title">Part 1 — at least 4 topics</div>
@@ -215,15 +220,10 @@ function openTestSim() {
       </div>
       <div id="ts-voice-st" style="font-size:12px;margin-top:6px"></div>
     </div>
-    <div class="card ts-box">
-      <label class="ts-box-title" for="ts-name">Test name · Tên bài</label>
-      <div class="ts-box-sub" style="margin-bottom:8px">Wxx = week of your course, Txx = your test number this week. Change it only if your teacher asks. · Wxx = tuần của khoá học, Txx = bài thứ mấy trong tuần.</div>
-      <input id="ts-name" class="form-input" maxlength="20" style="max-width:220px;font-family:var(--fm);font-weight:700" placeholder="W01-T01" oninput="this.dataset.touched=1">
-    </div>
     <div id="ts-errors" class="ts-errors"></div>
     <button class="btn btn-primary" id="ts-start" style="width:100%;justify-content:center;padding:14px;font-size:1rem" onclick="tsStart()">${ic('rocket')}Start the test</button>`;
   tsOnInput(true);
-  tsSuggestName();
+  tsLoadTasks(taskId);
   tsVoiceMenu();
   Voice.onVoices = tsVoiceMenu;
 }
@@ -260,20 +260,31 @@ function tsSleep(ms) {
 }
 function tsGuard() { if (TS.stopped) throw TS_STOP; }
 
-// Wxx-Txx: the week of the course (from the class's "Week 1 starts", or the
-// week it was created) and this student's test number in that week.
-async function tsSuggestName() {
+// The teacher's tests (Library → Create Test Simulation) open now for this
+// student's class. The student picks one; every try at it is numbered.
+let _tsTasks = [], _tsPick = '';
+async function tsLoadTasks(pre) {
+  const box = document.getElementById('ts-tasks');
   try {
-    const r = await gasCall('speak.testWeek');
-    if (!r || !r.success) return;
-    const start = r.weekStart || String(r.createdAt || '').slice(0, 10);
-    const mon = mondayOf(new Date());
-    const n = (r.tests || []).filter(t => new Date(t.StartTime) >= mon).length + 1;
-    const wk = classWeekNo(start);
-    const el = document.getElementById('ts-name');
-    if (el && !el.dataset.touched) el.value = (wk > 0 ? 'W' + pad2(wk) + '-' : '') + 'T' + pad2(n);
-  } catch (e) { console.warn('[test] name', e); }
+    const r = await gasCall('speak.getTestTasks');
+    const today = localDateInputValue(new Date());
+    _tsTasks = ((r && r.success && r.data) || []).filter(t => t.From <= today && today <= t.To);
+  } catch (e) { _tsTasks = []; }
+  if (pre && _tsTasks.some(t => t.TaskID === pre)) _tsPick = pre;
+  else if (!_tsTasks.some(t => t.TaskID === _tsPick)) _tsPick = _tsTasks.length === 1 ? _tsTasks[0].TaskID : '';
+  if (box) tsRenderTasks();
 }
+function tsRenderTasks() {
+  const box = document.getElementById('ts-tasks');
+  if (!box) return;
+  const d = x => x.slice(8, 10) + '/' + x.slice(5, 7);
+  box.innerHTML = _tsTasks.length ? _tsTasks.map(t => `<button type="button" class="ts-task${t.TaskID === _tsPick ? ' on' : ''}" onclick="tsPickTask('${_h(t.TaskID)}')">
+      <span class="ts-task-name">${_h(t.Name)}</span>
+      <span class="ts-task-sub">${d(t.From)} – ${d(t.To)} · ${t.Tries ? 'done ' + t.Tries + '× · ' : ''}this is try ${t.Tries + 1}</span>
+    </button>`).join('')
+    : '<div class="ts-box-sub">No test is open for your class right now. You can still practise; it is saved without a test name. · Chưa có bài nào đang mở — vẫn luyện được, nhưng không gắn tên bài.</div>';
+}
+function tsPickTask(id) { _tsPick = id; tsRenderTasks(); }
 // The examiner voice menu: "Automatic" (the most natural voice that works
 // here) or one of this device's English voices, natural ones marked ★.
 function tsVoiceMenu() {
@@ -319,6 +330,7 @@ async function tsStart() {
   A.groqKey = localStorage.getItem('speak_groq_key') || A.groqKey || '';
   if (!A.gkey)    { toast('Please enter your Gemini API key in Practice first', 'error'); return; }
   if (!A.groqKey) { toast('Please enter your Groq API key in Practice first', 'error'); return; }
+  if (_tsTasks.length && !_tsPick) { toast('Choose your test first · Chọn bài trước khi thi', 'error'); document.getElementById('ts-tasks')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
 
   // Everything that needs the click itself happens before the first await:
   // full screen, unlocking speech on iOS, starting the audio context.
@@ -329,7 +341,7 @@ async function tsStart() {
   try { TS.ac = new (window.AudioContext || window.webkitAudioContext)(); TS.ac.resume?.(); } catch (e) { TS.ac = null; }
 
   Object.assign(TS, { on: true, stopped: false, recs: [], trq: Promise.resolve(), done: 0, waiters: [], keyBad: false, limitShown: false, rateDead: false, retrying: false, t0: new Date().toISOString(), grades: {}, reports: {} });
-  TS.name = String(document.getElementById('ts-name')?.value || '').replace(/[^\w -]/g, '').trim().slice(0, 20);
+  TS.task = _tsTasks.find(t => t.TaskID === _tsPick) || null;
   TS.plan = tsBuildPlan(r.p1, r.cards, r.pool);
   TS.steps = TS.plan.part1.reduce((n, t) => n + t.qs.length, 0) + 1 + TS.plan.part3.length;
   TS.step = 0;
@@ -888,7 +900,8 @@ async function tsGradeAndSave(answered, missing) {
   let recordedNo = attemptNo;
   try {
     const saved = await saveAttempt({
-      assignId: '', topic: TS_TOPIC, part: 'test', mode: 'test', type: 'test', testName: TS.name || '',
+      assignId: '', topic: TS_TOPIC, part: 'test', mode: 'test', type: 'test',
+      testId: TS.task ? TS.task.TaskID : '', testName: TS.task ? TS.task.Name : '',
       startTime: TS.t0, endTime: new Date().toISOString(),
       durationMin: Math.max(1, Math.round((Date.now() - new Date(TS.t0)) / 60000)),
       retryCount: attemptNo - 1, attemptNo, isMilestone: graded,
@@ -903,7 +916,10 @@ async function tsGradeAndSave(answered, missing) {
       analysis: buildAnalysisPayload(),
       docPayload: tsDocPayload(answered, rpt, { overall, fc, lr, gr, p, graded, gradedBy, gradeError })
     });
-    if (saved.success) { A.lastSessionId = saved.sessionId || ''; if (saved.attemptNo) recordedNo = saved.attemptNo; }
+    if (saved.success) {
+      A.lastSessionId = saved.sessionId || ''; if (saved.attemptNo) recordedNo = saved.attemptNo;
+      if (saved.testTry && TS.task) toast('Saved: ' + TS.task.Name + ' — try ' + saved.testTry, 'success', 6000);
+    }
     else {
       A.lastSessionId = '';
       toast('This test has not reached the server yet (' + (saved.error || 'network') + '). It is kept on this device and will be sent automatically.', 'error', 10000);
@@ -1129,6 +1145,13 @@ function tsInjectStyles() {
   s.id = 'ts-styles';
   s.textContent = `
 .ts-box{margin-bottom:14px}
+.ts-num svg{width:16px;height:16px}
+.ts-tasks{display:flex;flex-wrap:wrap;gap:10px}
+.ts-task{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-width:200px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line2);background:var(--white);color:var(--ink-strong);font:inherit;cursor:pointer}
+.ts-task:hover{border-color:var(--blue-m)}
+.ts-task.on{border-color:var(--blue);background:var(--blue-l);box-shadow:0 0 0 2px rgba(var(--acc-rgb),.18)}
+.ts-task-name{font-weight:800;font-size:15px}
+.ts-task-sub{font-size:12px;color:var(--g600)}
 .ts-box-hd{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
 .ts-num{flex-shrink:0;width:30px;height:30px;border-radius:50%;background:var(--blue);color:var(--ink-on-accent);display:flex;align-items:center;justify-content:center;font-weight:800}
 .ts-box-title{font-weight:700;color:var(--ink-strong)}

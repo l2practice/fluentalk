@@ -10,8 +10,10 @@
 // Collections (see firestore.rules):
 //   users/{uid}            profile: studentId, fullName, email, classId, dob, phone, role, status
 //   loginIndex/{sha256}    sha256(lowercased email) → { sid }  (sign in with email)
-//   classes/{ClassID}      ClassID, ClassName, AcademicYear, Semester, TeacherName, Status, CreatedAt,
-//                          WeekStart (YYYY-MM-DD, any day of week 1; names tests Wxx-Txx)
+//   classes/{ClassID}      ClassID, ClassName, AcademicYear, Semester, TeacherName, Status, CreatedAt
+//   testTasks/{TaskID}     TaskID, Name, From, To (YYYY-MM-DD), Classes [ClassID], CreatedAt —
+//                          a Test Simulation the teacher opens for a week; attempts carry
+//                          TestID, TestName and TestTry (the student's nth try at it)
 //   assignments/{AssignID} Title, Part, Questions(JSON), Deadline(ISO), AssignedClasses, classes[], Status,
 //                          ext: { classes: {ClassID: ISO}, students: {uid: ISO} }
 //   library/{LibID}        Title, Part, Questions(JSON), Tags, CreatedAt, UsedCount
@@ -233,22 +235,65 @@ async function myRows() {
   const d = await fs.doc('progress/' + u.uid).get();
   return itemsOf(d.exists ? d.data() : null);
 }
-// For naming a test Wxx-Txx: the class's week 1 and this student's tests.
-async function testWeek() {
-  const u = await me();
-  const [cls, rows] = await Promise.all([fs.doc('classes/' + up(u.classId)).get(), myRows()]);
-  const c = cls.exists ? cls.data() : {};
-  return ok({ weekStart: c.WeekStart || '', createdAt: c.CreatedAt || '',
-    tests: rows.filter(isTestRow).map(s => ({ StartTime: s.StartTime, TestName: s.TestName || '' })) });
+// ── Test Simulation tasks: the teacher opens one (a name and a date range)
+// for some classes; students pick it, and every try at it is counted. ──
+async function allTestTasks() {
+  return (await fs.collection('testTasks').get()).docs.map(d => d.data())
+    .sort((a, b) => String(b.From).localeCompare(String(a.From)) || String(b.CreatedAt).localeCompare(String(a.CreatedAt)));
 }
-async function setClassStart(p) {
-  const ref = fs.doc('classes/' + up(p.classId));
-  if (!(await ref.get()).exists) return fail('Class not found.');
-  const d = String(p.weekStart || '');
-  if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return fail('Use a date like 2026-11-09.');
-  await ref.update({ WeekStart: d });
-  forget('classes');
+async function getTestTasks() { return ok({ data: await allTestTasks() }); }
+async function saveTestTask(p) {
+  const name = String(p.name || '').replace(/[^\w .:()#/-]/g, '').trim().slice(0, 40);
+  const from = String(p.from || ''), to = String(p.to || '');
+  const classes = (p.classes || []).map(up).filter(Boolean);
+  if (!name) return fail('Give the test a name.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail('Choose both dates.');
+  if (from > to) return fail('From must be on or before To.');
+  if (!classes.length) return fail('Choose at least one class.');
+  const id = String(p.taskId || '').replace(/[^\w-]/g, '') || ('TT-' + genId());
+  const ref = fs.doc('testTasks/' + id), old = await ref.get();
+  const task = { TaskID: id, Name: name, From: from, To: to, Classes: classes,
+    CreatedAt: old.exists ? (old.data().CreatedAt || new Date().toISOString()) : new Date().toISOString() };
+  await ref.set(task);
+  const attached = p.attachExisting ? await attachTests(task) : 0;
+  return ok({ taskId: id, attached });
+}
+// Tests already done in the task's dates (local time) by its classes, not yet
+// in any task, join it: numbered 1, 2, 3… per student in the order taken,
+// after any tries already in it.
+async function attachTests(task) {
+  const lo = new Date(task.From + 'T00:00:00').getTime(), hi = new Date(task.To + 'T23:59:59.999').getTime();
+  let n = 0;
+  forget('progress');                 // read fresh lists, not a 30-second-old copy
+  for (const d of await progressDocs('')) {
+    if ((task.Classes || []).indexOf(up(d.ClassID)) < 0) continue;
+    const items = itemsOf(d);
+    let tries = items.filter(s => s.TestID === task.TaskID).length;
+    const todo = items.filter(s => isTestRow(s) && !s.TestID && (t => t >= lo && t <= hi)(new Date(s.StartTime).getTime()));
+    if (!todo.length) continue;
+    const args = [];
+    todo.forEach(s => {
+      const F = k => new firebase.firestore.FieldPath('items', s.SessionID, k);
+      args.push(F('TestID'), task.TaskID, F('TestName'), task.Name, F('TestTry'), ++tries);
+    });
+    await fs.doc('progress/' + d._id).update(...args);
+    n += todo.length;
+  }
+  forget('progress');
+  return n;
+}
+async function deleteTestTask(p) {
+  await fs.doc('testTasks/' + String(p.taskId || '').replace(/[^\w-]/g, '')).delete();
   return ok();
+}
+// The tasks of this student's class, each with how many times they tried it.
+async function myTestTasks() {
+  const u = await me();
+  const [tasks, rows] = await Promise.all([allTestTasks(), myRows()]);
+  const tries = {};
+  rows.filter(isTestRow).forEach(s => { if (s.TestID) tries[s.TestID] = (tries[s.TestID] || 0) + 1; });
+  return ok({ data: tasks.filter(t => (t.Classes || []).indexOf(up(u.classId)) >= 0)
+    .map(t => Object.assign({}, t, { Tries: tries[t.TaskID] || 0 })) });
 }
 async function myAssignments() {
   const u = await me();
@@ -313,7 +358,7 @@ async function getMyHistory() {
     SessionID: s.SessionID, AssignID: s.AssignID, Topic: s.Topic, Part: s.Part, StartTime: s.StartTime,
     DurationMin: s.DurationMin, AttemptNo: s.AttemptNo, IsMilestone: s.IsMilestone,
     Overall: s.Overall, FC: s.FC, LR: s.LR, GR: s.GR, P: s.P, GradedBy: s.GradedBy,
-    Type: s.Type || '', DocUrl: s.DocUrl || '',
+    Type: s.Type || '', DocUrl: s.DocUrl || '', TestID: s.TestID || '', TestName: s.TestName || '', TestTry: s.TestTry || 0,
     Deadline: s.AssignID ? (dl[s.AssignID] || '') : ''
   }));
   light.reverse();
@@ -396,6 +441,8 @@ async function saveResult(p) {
     const items = (snap.exists && snap.data().items) || {};
     if (items[sid]) return ok({ sessionId: sid, duplicate: true, attemptNo: parseInt(items[sid].AttemptNo) || 0 });
     const attemptNo = attemptsSoFar(Object.values(items).filter(s => sameTask(s, p))) + 1;
+    const testId = String(p.testId || '').replace(/[^\w-]/g, '');
+    const testTry = testId ? Object.values(items).filter(s => s.TestID === testId).length + 1 : 0;
     const isJam = String(p.type) === 'jam' || String(p.part) === 'jam';
     // A JAM run counts as graded when the AI marked it; practice on its milestones.
     const isMilestone = (isJam ? !!p.overall : (MILESTONES.indexOf(attemptNo) >= 0 || !!p.overall)) ? 'true' : 'false';
@@ -407,7 +454,7 @@ async function saveResult(p) {
       DurationMin: p.durationMin || 0, RetryCount: p.retryCount || 0, AttemptNo: attemptNo,
       IsMilestone: isMilestone, Overall: p.overall || '', FC: p.fc || '', LR: p.lr || '', GR: p.gr || '', P: p.p || '',
       GradedBy: p.gradedBy || '',
-      TestName: String(p.testName || '').replace(/[^\w -]/g, '').trim().slice(0, 20)
+      TestID: testId, TestName: testId ? String(p.testName || '').slice(0, 40) : '', TestTry: testTry
     };
     tx.set(sessRef, Object.assign({}, light, {
       uid: u.uid,
@@ -427,7 +474,7 @@ async function saveResult(p) {
         students: { [u.uid]: { name: u.fullName, count: FV.increment(1), last: light.StartTime } }
       } }
     }, { merge: true });
-    return ok({ sessionId: sid, attemptNo, isMilestone: isMilestone === 'true' });
+    return ok({ sessionId: sid, attemptNo, isMilestone: isMilestone === 'true', testTry });
   });
   forget('progress');
   if (res.success && !res.duplicate && p.assignId && res.attemptNo >= DONE_ATTEMPTS) notifyExtendedDone(u, p.assignId);
@@ -730,12 +777,9 @@ async function getAllSessions(p) {
 }
 async function getClassTopics(p) {
   const taskType = String(p.taskType || 'homework');
-  if (taskType === 'test') {          // test names (Wxx-Txx) used in this class, newest first
-    let rows = [];
-    (await progressDocs(p.classId)).forEach(d => { rows = rows.concat(itemsOf(d)); });
-    const names = [...new Set(rows.filter(isTestRow).map(s => String(s.TestName || '').trim()).filter(Boolean))];
-    return ok({ data: names.sort().reverse().map(t => ({ topic: t, sessions: null, students: null })) });
-  }
+  if (taskType === 'test')             // the Test Simulation tasks given to this class
+    return ok({ data: (await allTestTasks()).filter(t => !p.classId || (t.Classes || []).indexOf(up(p.classId)) >= 0)
+      .map(t => ({ topic: t.Name, id: t.TaskID, from: t.From, to: t.To, sessions: null, students: null })) });
   if (taskType === 'homework') {
     const seen = {};
     (await allLibrary()).forEach(x => { const t = String(x.Title || '').trim(); if (t) seen[t] = true; });
@@ -890,8 +934,8 @@ const ACTIONS = {
   'student.getPeerComparison': getPeerComparison, 'student.getJamTopics': getJamTopics,
   'student.requestExtension': selfExtend, 'student.selfExtend': selfExtend,
   'speak.findExisting': findExisting, 'speak.saveResult': saveResult, 'speak.regradeTest': regradeTest,
-  'speak.reportPron': reportPron, 'speak.pronPolicy': pronPolicy, 'speak.testWeek': testWeek,
-  'teacher.setClassStart': setClassStart,
+  'speak.reportPron': reportPron, 'speak.pronPolicy': pronPolicy, 'speak.getTestTasks': myTestTasks,
+  'teacher.getTestTasks': getTestTasks, 'teacher.saveTestTask': saveTestTask, 'teacher.deleteTestTask': deleteTestTask,
   'teacher.getPronReports': getPronReports, 'teacher.setPronReport': setPronReport, 'teacher.deletePronReport': deletePronReport,
   'teacher.getClasses': getClasses, 'teacher.createClass': createClass,
   'teacher.setClassStatus': setClassStatus, 'teacher.archiveClass': p => setClassStatus({ classId: p.classId, status: 'Archived' }),

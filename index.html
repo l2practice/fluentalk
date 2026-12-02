@@ -2175,11 +2175,6 @@ function renderClassroomUI(c) {
         </div>
         <button class="btn btn-primary btn-sm" onclick="copyText('${cur.ClassID}')">📋 Copy</button>
         <div style="font-size:12px;color:var(--g600);flex:1;min-width:180px">Students who register with this code join <strong>${cur.ClassName||cur.ClassID}</strong> immediately.</div>
-        <label style="display:flex;flex-direction:column;gap:3px">
-          <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--g600)">Week 1 starts</span>
-          <input type="date" class="search-inp" value="${_h(cur.WeekStart||'')}" onchange="saveClassStart('${cur.ClassID}',this.value)" title="Any day of week 1. Test Simulation names are Wxx-Txx from this week.">
-          <span id="cls-week-now" style="font-size:11px;color:var(--g600)">${cur.WeekStart ? 'This week: W' + pad2(classWeekNo(cur.WeekStart)) : 'Not set — tests are numbered from the week the class was created'}</span>
-        </label>
         <button class="btn btn-outline btn-sm" style="color:var(--red)" onclick="archiveClass('${cur.ClassID}','${String(cur.ClassName||cur.ClassID).replace(/'/g,'&#39;')}')">Archive class</button>
       </div>`;
     })()}
@@ -2278,16 +2273,6 @@ async function archiveStudent(studentId) {
   } catch(e) { toast(e.message, 'error'); }
 }
 
-async function saveClassStart(classId, weekStart) {
-  try {
-    const res = await gasCall('teacher.setClassStart', { classId, weekStart });
-    if (!res.success) { toast(res.error, 'error'); return; }
-    const cl = _teacherClasses.find(c => c.ClassID === classId); if (cl) cl.WeekStart = weekStart;
-    const el = document.getElementById('cls-week-now');
-    if (el) el.textContent = weekStart ? 'This week: W' + pad2(classWeekNo(weekStart)) : 'Not set';
-    toast('Saved' + (weekStart ? ' — this week is W' + pad2(classWeekNo(weekStart)) : ''), 'success');
-  } catch (e) { toast(e.message, 'error'); }
-}
 async function archiveClass(classId, className) {
   if (!confirm('Archive "' + className + '"?\n\nThe class code will stop working for new registrations. Existing students keep their accounts and history.')) return;
   try {
@@ -2400,9 +2385,79 @@ let _library = [];
 let _libPart = 'part1';
 let _libSort = 'newest';
 
+// ── Test Simulation tests: a name and a week the teacher opens for classes.
+// Students pick one in Test Simulation; every try at it is counted. ──
+let _testTasks = [];
+function testTaskStatus(t) {
+  const today = localDateInputValue(new Date());
+  return today < t.From ? ['Upcoming', 'badge-grey'] : today > t.To ? ['Closed', 'badge-grey'] : ['Open now', 'badge-green'];
+}
+const fmtDay = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+function testTasksCardHtml() {
+  const cname = id => (_teacherClasses.find(c => String(c.ClassID).toUpperCase() === id) || {}).ClassName || id;
+  return `<div class="card" style="margin-bottom:18px">
+    <div class="card-title" style="margin-bottom:4px">${ic('exam')} Test Simulation tests</div>
+    <div style="font-size:12px;color:var(--g600);margin-bottom:10px">Students see a test while it is open, choose it in Test Simulation, paste their questions and practise; each try is numbered. · Sinh viên chọn bài đang mở trong Test Simulation; mỗi lần luyện được đánh số.</div>
+    ${_testTasks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Test</th><th>Dates</th><th>Classes</th><th>Status</th><th></th></tr></thead><tbody>
+      ${_testTasks.map(t => { const [st, cls] = testTaskStatus(t); return `<tr>
+        <td style="font-weight:700">${_h(t.Name)}</td>
+        <td style="white-space:nowrap">${fmtDay(t.From)} – ${fmtDay(t.To)}</td>
+        <td style="font-size:12px">${(t.Classes || []).map(c => _h(cname(c))).join(', ')}</td>
+        <td><span class="badge ${cls}">${st}</span></td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn btn-outline btn-sm" onclick="openTestTaskEditor('${_h(t.TaskID)}')">Edit</button>
+          <button class="btn btn-outline btn-sm" style="color:var(--red)" onclick="deleteTestTaskUI('${_h(t.TaskID)}')">Delete</button></td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="empty" style="padding:14px">No tests yet — press <strong>Create Test Simulation</strong>.</div>'}
+  </div>`;
+}
+function openTestTaskEditor(id) {
+  const t = _testTasks.find(x => x.TaskID === id);
+  const mon = mondayOf(new Date()), sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+  const on = new Set(t ? t.Classes : [String(_teacherClassId || '').toUpperCase()]);
+  document.getElementById('dm-title').textContent = t ? 'Edit test' : 'Create Test Simulation';
+  document.getElementById('dm-meta').textContent = 'Students choose it in Test Simulation while it is open';
+  document.getElementById('dm-body').innerHTML = `<div style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+      <div class="form-group" style="margin:0"><label class="form-label">Test name</label>
+        <input class="form-input" id="tt-name" maxlength="40" value="${_h(t ? t.Name : '')}" placeholder="e.g. Week 4 test"></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <div class="form-group" style="margin:0"><label class="form-label">From</label><input type="date" class="form-input" id="tt-from" value="${t ? t.From : localDateInputValue(mon)}"></div>
+        <div class="form-group" style="margin:0"><label class="form-label">To</label><input type="date" class="form-input" id="tt-to" value="${t ? t.To : localDateInputValue(sun)}"></div>
+      </div>
+      <div><div class="form-label">Classes</div>
+        <div class="pron-grid">${_teacherClasses.map(cl => `<label class="pron-opt"><input type="checkbox" name="tt-class" value="${_h(cl.ClassID)}" ${on.has(String(cl.ClassID).toUpperCase()) ? 'checked' : ''}><span><b>${_h(cl.ClassName || cl.ClassID)}</b></span></label>`).join('') || '<div class="empty">No classes yet.</div>'}</div></div>
+      <label class="pron-opt" style="padding:0"><input type="checkbox" id="tt-attach" ${t ? '' : 'checked'}>
+        <span>Also count the tests students already did between these dates (not yet in a test), numbered in the order they were taken. · Gán luôn các bài đã làm trong khoảng ngày này.</span></label>
+      <div><button class="btn btn-primary" onclick="saveTestTaskForm('${_h(id || '')}')">${t ? 'Save' : 'Create test'}</button></div>
+    </div>`;
+  openModal('detail-modal');
+}
+async function saveTestTaskForm(id) {
+  const v = k => document.getElementById(k)?.value || '';
+  const classes = [...document.querySelectorAll('input[name="tt-class"]:checked')].map(x => x.value);
+  try {
+    const r = await gasCall('teacher.saveTestTask', { taskId: id, name: v('tt-name').trim(), from: v('tt-from'), to: v('tt-to'), classes,
+      attachExisting: !!document.getElementById('tt-attach')?.checked });
+    if (!r.success) { toast(r.error, 'error'); return; }
+    closeModal('detail-modal');
+    toast('Saved' + (r.attached ? ' — ' + r.attached + ' earlier test' + (r.attached === 1 ? '' : 's') + ' counted in it' : ''), 'success', 6000);
+    _progTopicsBy = {};
+    teacherTab('library');
+  } catch (e) { toast(e.message, 'error'); }
+}
+async function deleteTestTaskUI(id) {
+  const t = _testTasks.find(x => x.TaskID === id);
+  if (!confirm('Delete the test "' + (t ? t.Name : id) + '"?\n\nStudents can no longer choose it. Tries already done keep its name.')) return;
+  try { const r = await gasCall('teacher.deleteTestTask', { taskId: id }); if (!r.success) { toast(r.error, 'error'); return; } _progTopicsBy = {}; teacherTab('library'); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
 async function renderLibrary(c) {
-  const res = await gasCall('teacher.getLibrary', {});
+  const [res, tt] = await Promise.all([gasCall('teacher.getLibrary', {}), gasCall('teacher.getTestTasks').catch(() => null)]);
   _library = res.data || [];
+  _testTasks = (tt && tt.data) || [];
+  if (!_teacherClasses.length) {
+    try { const cr = await gasCall('teacher.getClasses'); _teacherClasses = (cr.data || []).filter(cl => cl.Status !== 'Archived'); } catch (e) {}
+  }
   let items = _library.filter(x => (x.Part || 'part1') === _libPart);
   items = items.slice().sort((a, b) => {
     switch (_libSort) {
@@ -2420,8 +2475,12 @@ async function renderLibrary(c) {
   c.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:10px">
       <h2 style="font-size:1.3rem"><span class="h-ic">${ic('library')}</span>Question Library</h2>
-      <button class="btn btn-primary btn-sm" onclick="openLibraryEditor()">+ New ${partLabel[_libPart].split(' — ')[0]} topic</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-outline btn-sm" onclick="openTestTaskEditor()">${ic('exam')}Create Test Simulation</button>
+        <button class="btn btn-primary btn-sm" onclick="openLibraryEditor()">+ New ${partLabel[_libPart].split(' — ')[0]} topic</button>
+      </div>
     </div>
+    ${testTasksCardHtml()}
     <p style="font-size:13px;color:var(--g600);margin-bottom:16px">
       Topics are grouped by IELTS part. Open a part, add your questions, then launch a topic to a class to set homework.
     </p>
@@ -3017,7 +3076,7 @@ const PROG_MAX_ROWS = 3;
 function progRow(type, days) {
   const from = mondayOf(new Date()), to = new Date(from);
   to.setDate(to.getDate() + 6);
-  return { type: type || '', topics: ['', '', ''], days: days || 6, from: localDateInputValue(from), to: localDateInputValue(to), name: '' };
+  return { type: type || '', topics: ['', '', ''], days: days || 6, from: localDateInputValue(from), to: localDateInputValue(to), task: '' };
 }
 function progQDefault() { return [progRow('homework')]; }   // one row; "Add row" adds up to three
 let _progQ = progQDefault(), _progTopicsBy = {};   // topic lists per mode, for the chosen class
@@ -3029,14 +3088,6 @@ let _simSortCol = 'StudentName', _simSortDir = 1;
 
 // Monday 00:00 (local time) of the week that holds `d`.
 function mondayOf(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
-// Week n of a class whose week 1 holds `start` (YYYY-MM-DD or ISO time); 0 if unknown.
-function classWeekNo(start, when) {
-  if (!start) return 0;
-  const a = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(start) ? start + 'T00:00:00' : start);
-  if (isNaN(a)) return 0;
-  return Math.round((mondayOf(when || new Date()) - a) / 604800000) + 1;
-}
-const pad2 = n => String(n).padStart(2, '0');
 function localDateInputValue(date) {
   const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 10);
@@ -3175,7 +3226,7 @@ function renderSimulationProgress(c) {
       <td style="font-weight:600">${_h(r.StudentName||'—')}</td>
       <td>${r.ClassID?`<div style="font-weight:600;font-size:12px">${_h(r.ClassName||classNameOf(r.ClassID))}</div><div style="font-size:10px;color:var(--g400);font-family:var(--fm)">${_h(r.ClassID)}</div>`:'—'}</td>
       <td><span class="badge badge-blue" title="Full Part 1–2–3 mock test">${ic('exam')}Test Sim</span></td>
-      <td style="font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_h(ordered.map(s=>s.TestName).filter(Boolean).join(', '))}">${_h(ordered.map(s=>s.TestName).filter(Boolean).join(', ')||'Test Simulation')}</td>
+      <td style="font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_h([...new Set(ordered.map(s=>s.TestName).filter(Boolean))].join(', '))}">${_h([...new Set(ordered.map(s=>s.TestName).filter(Boolean))].join(', ')||'Test Simulation')}</td>
       <td style="font-size:12px;white-space:nowrap">${_simFromDate||'—'}</td><td style="font-size:12px;white-space:nowrap">${_simToDate||'—'}</td>
       <td style="font-size:12px">${last?.DurationMin?`${_h(last.DurationMin)}m`:'—'}</td>
       <td style="text-align:center">${simAttemptCountMarkup(ordered.length)}</td>
@@ -3404,7 +3455,7 @@ function showProgressDetail(rowIdx) {
           <div class="qacc">
             <div class="qacc-hdr">
               <div class="qa-n">${s.AttemptNo||si+1}</div>
-              <div class="qa-q" style="flex:1">${s.TestName ? '<strong>' + _h(s.TestName) + '</strong> · ' : ''}${fmtDT(s.StartTime)} · ${s.DurationMin||0} min${s.Late ? ' <span class="badge badge-late">Trễ hạn</span>' : ''}</div>
+              <div class="qa-q" style="flex:1">${s.TestName ? '<strong>' + _h(s.TestName) + (s.TestTry ? ' · try ' + s.TestTry : '') + '</strong> · ' : ''}${fmtDT(s.StartTime)} · ${s.DurationMin||0} min${s.Late ? ' <span class="badge badge-late">Trễ hạn</span>' : ''}</div>
               ${String(s.Type) === 'test'
                 ? `${s.Overall ? `<div class="qa-band">${s.Overall}</div>` : '<span style="font-size:11px;color:var(--g400)">not graded</span>'}
                   <button class="btn btn-outline btn-sm" style="color:var(--green-d)" onclick="tsOpenDoc('${_h(s.DocUrl || '')}','${s.SessionID}',true,'${_h(row.StudentID)}')">📄 Open Docs</button>`
@@ -3448,7 +3499,7 @@ async function exportSessions() {
     // export, the full report (whole roster, status, scores, improvement, Doc
     // links). taskType/topics/sinceDays are the rows merged, for an older Code.gs.
     const queries = progActive().map(q => q.type === 'test'
-      ? { taskType: 'test', topics: [], sinceDays: q.name ? 0 : progTestDays(q), from: q.name ? '' : q.from || '', to: q.name ? '' : q.to || '', testName: q.name || '' }
+      ? { taskType: 'test', topics: [], sinceDays: q.task ? 0 : progTestDays(q), from: q.task ? '' : q.from || '', to: q.task ? '' : q.to || '', testId: q.task || '' }
       : { taskType: q.type, topics: q.topics.filter(Boolean), sinceDays: q.days });
     const types = [...new Set(queries.map(q => q.taskType))];
     const topics = [...new Set(queries.flatMap(q => q.topics))];
@@ -4613,7 +4664,7 @@ function retryFromGroup(gi) {
   const g = _historyGroups[gi];
   if (!g) return;
   const last = g.sessions[g.sessions.length - 1];
-  retryFromHistory(g.topic || '', g.assignId || '', g.part || 'part1', last?.QuestionsJSON || '[]');
+  retryFromHistory(g.topic || '', g.assignId || '', g.part || 'part1', last?.QuestionsJSON || '[]', g.testId);
 }
 
 // Retry the attempt just finished, reading straight from live state so no
@@ -4630,8 +4681,9 @@ async function renderMyHistory(c) {
   const sessions = res.data || [];
   const map = {};
   sessions.forEach(s => {
-    const key = (s.AssignID || '') + '|' + (s.Topic || '');
-    if (!map[key]) map[key] = { topic: s.Topic, part: s.Part, assignId: s.AssignID, deadline: s.Deadline || '', sessions: [] };
+    // A Test Simulation done for one of the teacher's tests is listed under that test.
+    const key = s.TestID ? 'T|' + s.TestID : (s.AssignID || '') + '|' + (s.Topic || '');
+    if (!map[key]) map[key] = { topic: s.TestID ? s.TestName : s.Topic, part: s.Part, assignId: s.AssignID, testId: s.TestID || '', deadline: s.Deadline || '', sessions: [] };
     map[key].sessions.push(s);
   });
   const groups = Object.values(map);
@@ -4702,7 +4754,7 @@ async function renderMyHistory(c) {
                 ${milestones.length
                   ? `<div style="display:flex;gap:4px;flex-wrap:wrap">${milestones.map(m =>
                       `<span style="font-size:11px;background:var(--g100);border-radius:6px;padding:2px 8px;white-space:nowrap${m.DocUrl ? ';cursor:pointer' : ''}"${m.DocUrl ? ` title="Open this test's Doc" onclick="tsOpenDoc('${_h(m.DocUrl)}')"` : ''}>
-                        #${m.AttemptNo}: <strong style="color:${scoreColor(m.Overall)}">${m.Overall}</strong>${m.DocUrl ? ' 📄' : ''}
+                        #${m.TestTry || m.AttemptNo}: <strong style="color:${scoreColor(m.Overall)}">${m.Overall}</strong>${m.DocUrl ? ' 📄' : ''}
                       </span>`).join('')}</div>`
                   : '<span style="color:var(--g400);font-size:12px">—</span>'}
               </td>
@@ -4725,9 +4777,9 @@ async function renderMyHistory(c) {
     </div>` : '<div class="empty">No practice history yet — start practising!</div>'}`;
 }
 
-function retryFromHistory(topic, assignId, part, questionsJSON) {
+function retryFromHistory(topic, assignId, part, questionsJSON, testId) {
   if (gateBlocked()) return;
-  if (part === 'test') { SS('S-student'); studentTab('practice').then(openTestSim); return; }
+  if (part === 'test') { SS('S-student'); studentTab('practice').then(() => openTestSim(testId)); return; }
   if (part === 'jam') { SS('S-student'); studentTab('practice').then(() => startJAM('', topic)); return; }
   let savedQs = [];
   if (questionsJSON) { try { savedQs = JSON.parse(questionsJSON); } catch(e) {} }
@@ -7582,10 +7634,10 @@ function progSearchHtml() {
       </select>`;
     const date = (key, label) => `<label class="prog-q-date"><span>${label}</span>
         <input type="date" class="search-inp" value="${_h(q[key] || '')}" aria-label="Row ${i + 1} ${label} date" onchange="_progQ[${i}].${key}=this.value"></label>`;
-    const names = _progTopicsBy.test || [];
+    const tasks = _progTopicsBy.test || [];
     const cells = q.type === 'test'
-      ? date('from', 'From') + date('to', 'To') + `<select class="search-inp" aria-label="Row ${i + 1} test name" title="A test name ignores the dates" onchange="_progQ[${i}].name=this.value">
-          ${opt('', 'All test names', !q.name)}${names.map(t => opt(t.topic, t.topic, q.name === t.topic)).join('')}
+      ? date('from', 'From') + date('to', 'To') + `<select class="search-inp" aria-label="Row ${i + 1} test" title="A test counts its own tries, whatever the dates" onchange="progSetTask(${i},this.value)">
+          ${opt('', 'Any test (by dates)', !q.task)}${tasks.map(t => opt(t.id, t.topic, q.task === t.id)).join('')}
         </select><span></span>`
       : [0, 1, 2].map(k => `<select class="search-inp" aria-label="Row ${i + 1} topic ${k + 1}" ${q.type ? '' : 'disabled'} onchange="_progQ[${i}].topics[${k}]=this.value">
         ${!q.type ? opt('', '—', true) : opt('', 'None', !q.topics[k]) + topics.map(t => opt(t.topic, t.topic, q.topics[k] === t.topic)).join('')}
@@ -7599,14 +7651,14 @@ function progSearchHtml() {
       ${i ? `<button class="prog-q-x" title="Remove this row" aria-label="Remove row ${i + 1}" onclick="progRemoveRow(${i})">×</button>` : '<span></span>'}`;
   }).join('');
   return `<div class="prog-q">
-      ${_progQ.every(q => q.type === 'test') ? lbl('Mode') + lbl('From') + lbl('To') + lbl('Test name') + '<span></span>'
-        : lbl('Mode') + lbl('Topic 1 · From') + lbl('Topic 2 · To') + lbl('Topic 3 · Test name') + lbl('Time')}<span></span>
+      ${_progQ.every(q => q.type === 'test') ? lbl('Mode') + lbl('From') + lbl('To') + lbl('Test') + '<span></span>'
+        : lbl('Mode') + lbl('Topic 1 · From') + lbl('Topic 2 · To') + lbl('Topic 3 · Test') + lbl('Time')}<span></span>
       ${rows}
     </div>
     <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap">
       <button class="btn btn-primary" onclick="loadProgressResults()">${ic('progress')}Load results</button>
       ${_progQ.length < PROG_MAX_ROWS ? `<button class="btn btn-outline btn-sm" onclick="progAddRow()">+ Add row</button>` : ''}
-      <span style="font-size:12px;color:var(--g500)">Topics left as None = all topics of that mode. Test Simulation: tests done between the two dates (Monday–Sunday of this week by default), or one test name. · Để None = mọi topic; Test Simulation tính theo khoảng ngày hoặc theo tên bài.</span>
+      <span style="font-size:12px;color:var(--g500)">Topics left as None = all topics of that mode. Test Simulation: one test (created in Library), or every test between the two dates. · Để None = mọi topic; Test Simulation chọn theo bài hoặc theo khoảng ngày.</span>
     </div>`;
 }
 async function progLoadTopics() {
@@ -7621,9 +7673,19 @@ async function progLoadTopics() {
 function progRedrawSearch() { const box = document.getElementById('prog-q'); if (box) box.innerHTML = progSearchHtml(); }
 function progAddRow() { if (_progQ.length < PROG_MAX_ROWS) { _progQ.push(progRow()); progRedrawSearch(); } }
 function progRemoveRow(i) { if (i > 0) { _progQ.splice(i, 1); progRedrawSearch(); } }
+// Choosing a test shows its dates; it is matched by the test itself.
+function progSetTask(i, id) {
+  const t = (_progTopicsBy.test || []).find(x => x.id === id);
+  Object.assign(_progQ[i], { task: id }, t ? { from: t.from, to: t.to } : {});
+  progRedrawSearch();
+}
 async function progSetType(i, type) {
   _progQ[i] = progRow(type, _progQ[i].days);
   await progLoadTopics();
+  if (type === 'test') {                   // the test open today, if any
+    const today = localDateInputValue(new Date()), t = (_progTopicsBy.test || []).find(x => x.from <= today && today <= x.to);
+    if (t) Object.assign(_progQ[i], { task: t.id, from: t.from, to: t.to });
+  }
   const box = document.getElementById('prog-q');
   if (box) box.innerHTML = progSearchHtml();
 }
@@ -7637,10 +7699,10 @@ function progInRange(s, q) {
   if (Number.isNaN(d.getTime())) return false;
   return (!q.from || d >= new Date(q.from + 'T00:00:00')) && (!q.to || d <= new Date(q.to + 'T23:59:59.999'));
 }
-const progKey = q => q.type === 'test' ? 'test|' + (q.name ? 0 : progTestDays(q)) : q.type + '|' + q.days;
+const progKey = q => q.type === 'test' ? 'test|' + (q.task ? 0 : progTestDays(q)) : q.type + '|' + q.days;
 async function progFetchSessions() {
   const act = progActive(), byKey = {};
-  act.forEach(q => { byKey[progKey(q)] = { taskType: q.type, sinceDays: q.type === 'test' ? (q.name ? 0 : progTestDays(q)) : q.days }; });
+  act.forEach(q => { byKey[progKey(q)] = { taskType: q.type, sinceDays: q.type === 'test' ? (q.task ? 0 : progTestDays(q)) : q.days }; });
   const keys = Object.keys(byKey);
   const res = await Promise.all(keys.map(k => gasCall('teacher.getAllSessions', Object.assign({ classId: _progFilter }, byKey[k]))));
   res.forEach(r => { if (!r || r.success === false) throw new Error((r && r.error) || 'load failed'); });
@@ -7649,7 +7711,7 @@ async function progFetchSessions() {
     const rows = res[keys.indexOf(progKey(q))].data || [];
     const topics = q.type === 'test' ? [] : q.topics.filter(Boolean).map(t => t.toLowerCase());
     rows.forEach(s => {
-      if (q.type === 'test' && (q.name ? String(s.TestName || '') !== q.name : !progInRange(s, q))) return;
+      if (q.type === 'test' && (q.task ? s.TestID !== q.task : !progInRange(s, q))) return;
       if (topics.length && !topics.includes(String(s.Topic || '').toLowerCase())) return;
       const id = s.SessionID || (s.StudentID + '|' + s.StartTime + '|' + s.Topic);
       if (seen.has(id)) return;
@@ -7662,11 +7724,11 @@ async function progFetchSessions() {
 function loadProgressResults() {
   if (!progActive().length) { toast('Choose at least one mode.', 'error'); return; }
   const tests = progActive().filter(q => q.type === 'test');
-  if (tests.some(q => !q.name && q.from && q.to && q.from > q.to)) { toast('From date must be on or before To date.', 'error'); return; }
+  if (tests.some(q => !q.task && q.from && q.to && q.from > q.to)) { toast('From date must be on or before To date.', 'error'); return; }
   if (progTestOnly()) {
-    // The test view filters by its own From–To dates: the rows' range; a test
-    // name was already applied when loading, so no dates then.
-    const dated = tests.filter(q => !q.name);
+    // The test view filters by its own From–To dates: the rows' range; a
+    // chosen test was already applied when loading, so no dates then.
+    const dated = tests.filter(q => !q.task);
     _simFromDate = !dated.length || dated.some(q => !q.from) ? '' : dated.map(q => q.from).sort()[0];
     _simToDate = !dated.length || dated.some(q => !q.to) ? '' : dated.map(q => q.to).sort().slice(-1)[0];
     _simSelectedStudent = ''; _simCompareIds = []; _simCompareOpen = false;

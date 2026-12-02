@@ -45,6 +45,8 @@ service cloud.firestore {
       allow update: if isTeacher() || selfExtend();
     }
     match /library/{id}     { allow read: if signedIn(); allow write: if isTeacher(); }
+    // Test Simulation tasks (a name and a week) the teacher opens for classes.
+    match /testTasks/{id}   { allow read: if signedIn(); allow write: if isTeacher(); }
 
     match /settings/{id} {
       allow read: if isTeacher() || (signedIn() && id == 'public');
