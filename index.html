@@ -2477,6 +2477,7 @@ async function renderLibrary(c) {
       <h2 style="font-size:1.3rem"><span class="h-ic">${ic('library')}</span>Question Library</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-outline btn-sm" onclick="openTestTaskEditor()">${ic('exam')}Create Test Simulation</button>
+        <button class="btn btn-outline btn-sm" onclick="openLibraryImport()">${ic('download')}Import topics</button>
         <button class="btn btn-primary btn-sm" onclick="openLibraryEditor()">+ New ${partLabel[_libPart].split(' — ')[0]} topic</button>
       </div>
     </div>
@@ -2601,6 +2602,163 @@ function normalizeQ(raw) {
 }
 
 let _libEditQs = [];   // working copy while the editor is open
+
+// ── Import many topics at once from one text (pasted, .txt or .docx) ──
+// A line "P1 | Art" / "Part 2: A book" starts a topic (the line is its title).
+// Part 1/3: every other line is a question. Part 2: the lines are one cue card.
+// Keywords: "[keywords: a, b]" at the end of a line, or a "Keywords: a, b" line
+// under the question (or anywhere in the cue card).
+const LIB_IMPORT_SAMPLE = `P1 | Art
+Do you like art? [keywords: creativity, gallery, painting]
+Did you learn art at school?
+Keywords: drawing class, art teacher
+
+P2 | A book you enjoyed
+Describe a book you enjoyed reading.
+You should say:
+what the book was
+when you read it
+and explain why you enjoyed it.
+Keywords: plot, page-turner, characters
+
+P3 | Reading
+Do people read less than they used to? [keywords: screen time, attention span]
+Should children read more books? [keywords: imagination]
+`;
+function libParseImport(text) {
+  const topics = [], errors = [];
+  const HEAD = /^\s*#*\s*(?:p|part)\s*([123])(?![0-9])\s*(?:[:|\-–—.)]\s*)?(.*)$/i;
+  const KWLINE = /^\s*(?:key\s*words?|kw)\s*[:：]\s*(.+)$/i;
+  const KWTAIL = /\s*[\[(](?:key\s*words?|kw)\s*[:：]\s*([^\])]*)[\])]\s*$/i;
+  let cur = null;
+  String(text || '').replace(/\r/g, '').split('\n').forEach((raw, n) => {
+    const line = raw.replace(/\u00a0/g, ' ').trim();
+    if (!line) return;
+    const h = HEAD.exec(line);
+    if (h) {
+      if (!h[2].trim()) { errors.push('Line ' + (n + 1) + ': "' + line + '" has no topic title.'); cur = null; return; }
+      cur = { part: 'part' + h[1], title: line.replace(/^#+\s*/, ''), questions: [] };
+      topics.push(cur);
+      return;
+    }
+    if (!cur) { errors.push('Line ' + (n + 1) + ' comes before any "P1 | Title" line and was skipped.'); return; }
+    const kl = KWLINE.exec(line);
+    if (kl) {
+      const q = cur.questions[cur.questions.length - 1];
+      if (q) q.keywords.push(...splitKeywords(kl[1])); else errors.push('Line ' + (n + 1) + ': keywords before any question.');
+      return;
+    }
+    let kw = [];
+    const t = line.replace(KWTAIL, (m, k) => { kw = splitKeywords(k); return ''; }).trim();
+    if (cur.part === 'part2') {
+      if (!cur.questions.length) cur.questions.push({ question: '', keywords: [] });
+      const card = cur.questions[0];
+      if (t) card.question = card.question ? card.question + '\n' + t : t;
+      card.keywords.push(...kw);
+    } else {
+      const q = t.replace(/^(?:q?\d+[.):]|[-•*–])\s*/i, '').trim();      // "1." "Q2:" "-" "•"
+      if (q) cur.questions.push({ question: q, keywords: kw });
+    }
+  });
+  topics.forEach(tp => tp.questions.forEach(q => { q.keywords = [...new Set(q.keywords)]; }));
+  topics.filter(tp => !tp.questions.length).forEach(tp => errors.push('"' + tp.title + '" has no questions.'));
+  return { topics: topics.filter(tp => tp.questions.length), errors };
+}
+// The text of a .docx (a zip holding word/document.xml), one paragraph a line.
+async function docxText(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('This is not a .docx file.');
+  let p = dv.getUint32(eocd + 16, true);
+  const count = dv.getUint16(eocd + 10, true);
+  for (let k = 0; k < count; k++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl));
+    if (name === 'word/document.xml') {
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      let data = buf.subarray(start, start + size);
+      if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      const xml = new DOMParser().parseFromString(new TextDecoder().decode(data), 'application/xml');
+      const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+      return [...xml.getElementsByTagNameNS(W, 'p')].map(par => {
+        let t = '';
+        par.querySelectorAll('*').forEach(el => {
+          if (el.namespaceURI !== W) return;
+          if (el.localName === 't') t += el.textContent; else if (el.localName === 'tab') t += ' '; else if (el.localName === 'br') t += '\n';
+        });
+        return t;
+      }).join('\n');
+    }
+    p += 46 + nl + xl + cl;
+  }
+  throw new Error('No text found in this .docx file.');
+}
+let _libImport = { topics: [], errors: [] };
+function openLibraryImport() {
+  document.getElementById('dm-title').textContent = 'Import topics';
+  document.getElementById('dm-meta').textContent = 'Many topics at once: Part 1, 2 and 3, with keywords';
+  document.getElementById('dm-body').innerHTML = `<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:13px;color:var(--g700);line-height:1.7">
+        Start each topic with a line like <code>P1 | Art</code>, <code>P2 | A book you enjoyed</code> or <code>P3 | Reading</code> — that line is the topic's title.
+        <b>Part 1 / 3:</b> one question per line. <b>Part 2:</b> the lines under it are the cue card.
+        <b>Keywords:</b> <code>[keywords: a, b]</code> at the end of a question, or a line <code>Keywords: a, b</code> under it.
+        A topic with the same title and part as one already in the Library replaces its questions.
+        <br><em>Mỗi topic bắt đầu bằng dòng "P1 | Tên topic". Part 1/3: mỗi dòng một câu hỏi. Part 2: các dòng bên dưới là cue card. Keyword đặt trong [keywords: …] cuối câu hoặc dòng "Keywords: …".</em></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <label class="btn btn-outline btn-sm" style="cursor:pointer">${ic('download')}Choose a file (.docx, .txt)
+          <input type="file" accept=".docx,.txt,.md,text/plain" style="display:none" onchange="libImportFile(this.files[0])"></label>
+        <button class="btn btn-ghost btn-sm" onclick="libImportSample()">Show an example</button>
+        <span id="li-file" style="font-size:12px;color:var(--g500)"></span>
+      </div>
+      <textarea id="li-text" class="form-input" rows="10" style="font-family:var(--fm);font-size:13px" placeholder="…or paste the text here (from Word or Google Docs)" oninput="libImportPreview()"></textarea>
+      <div id="li-preview"></div>
+    </div>`;
+  _libImport = { topics: [], errors: [] };
+  openModal('detail-modal');
+}
+function libImportSample() { const t = document.getElementById('li-text'); t.value = LIB_IMPORT_SAMPLE; libImportPreview(); }
+async function libImportFile(file) {
+  if (!file) return;
+  const st = document.getElementById('li-file');
+  try {
+    const text = /\.docx$/i.test(file.name) ? await docxText(file) : await file.text();
+    document.getElementById('li-text').value = text;
+    if (st) st.textContent = file.name;
+    libImportPreview();
+  } catch (e) { toast('Could not read ' + file.name + ': ' + e.message, 'error', 7000); }
+}
+function libImportPreview() {
+  _libImport = libParseImport(document.getElementById('li-text').value);
+  const { topics, errors } = _libImport;
+  const P = { part1: 'Part 1', part2: 'Part 2', part3: 'Part 3' };
+  const exists = tp => _library.some(l => String(l.Title).trim().toLowerCase() === tp.title.toLowerCase() && (l.Part || 'part1') === tp.part);
+  document.getElementById('li-preview').innerHTML = (errors.length ? `<div style="font-size:12px;color:var(--gold-d);margin-bottom:8px">${errors.map(e => '• ' + _h(e)).join('<br>')}</div>` : '') +
+    (topics.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Part</th><th>Topic</th><th>Questions</th><th>With keywords</th><th></th></tr></thead><tbody>
+      ${topics.map(tp => `<tr><td><span class="badge badge-blue">${P[tp.part]}</span></td><td style="font-weight:700">${_h(tp.title)}</td>
+        <td style="text-align:center">${tp.part === 'part2' ? 'cue card' : tp.questions.length}</td>
+        <td style="text-align:center">${tp.questions.filter(q => q.keywords.length).length}</td>
+        <td style="font-size:12px;color:${exists(tp) ? 'var(--gold-d)' : 'var(--green-d)'}">${exists(tp) ? 'replaces the existing topic' : 'new'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <button class="btn btn-primary" style="margin-top:12px" id="li-go" onclick="libImportSave()">Import ${topics.length} topic${topics.length === 1 ? '' : 's'}</button>` : '');
+}
+async function libImportSave() {
+  const { topics } = _libImport, btn = document.getElementById('li-go');
+  let done = 0, failed = [];
+  for (const tp of topics) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Importing ' + (done + failed.length + 1) + ' / ' + topics.length + '…'; }
+    try {
+      const r = await gasCall('teacher.saveToLibrary', { title: tp.title, part: tp.part, questions: tp.questions });
+      if (r.success) done++; else failed.push(tp.title + ': ' + r.error);
+    } catch (e) { failed.push(tp.title + ': ' + e.message); }
+  }
+  if (failed.length) { toast(done + ' imported; ' + failed.length + ' failed — ' + failed.join(' · '), 'error', 10000); if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } return; }
+  closeModal('detail-modal');
+  toast(done + ' topic' + (done === 1 ? '' : 's') + ' imported', 'success');
+  _libPart = topics[0] ? topics[0].part : _libPart;
+  teacherTab('library');
+}
 
 function openLibraryEditor(libId) {
   const item = libId ? _library.find(x => String(x.LibID) === String(libId)) : null;
