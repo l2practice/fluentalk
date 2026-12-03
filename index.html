@@ -2616,10 +2616,15 @@ Keywords: drawing class, art teacher
 P2 | A book you enjoyed
 Describe a book you enjoyed reading.
 You should say:
-what the book was
-when you read it
-and explain why you enjoyed it.
-Keywords: plot, page-turner, characters
+- what the book was
+- when you read it
+- what it was about
+- and explain why you enjoyed it.
+Keywords:
+- plot, page-turner
+- gripping
+- characters
+- couldn't put it down
 
 P3 | Reading
 Do people read less than they used to? [keywords: screen time, attention span]
@@ -2630,18 +2635,27 @@ function libParseImport(text) {
   const HEAD = /^\s*#*\s*(?:p|part)\s*([123])(?![0-9])\s*(?:[:|\-–—.)]\s*)?(.*)$/i;
   const KWLINE = /^\s*(?:key\s*words?|kw)\s*[:：]\s*(.+)$/i;
   const KWTAIL = /\s*[\[(](?:key\s*words?|kw)\s*[:：]\s*([^\])]*)[\])]\s*$/i;
-  let cur = null;
+  const KWHEAD = /^\s*(?:key\s*words?|kw|vocabulary|useful (?:words|vocabulary))\s*[:：]?\s*$/i;
+  let cur = null, kwList = false;          // kwList: a Part 2 "Keywords:" line alone — the lines under it are keywords
   String(text || '').replace(/\r/g, '').split('\n').forEach((raw, n) => {
     const line = raw.replace(/\u00a0/g, ' ').trim();
     if (!line) return;
     const h = HEAD.exec(line);
     if (h) {
+      kwList = false;
       if (!h[2].trim()) { errors.push('Line ' + (n + 1) + ': "' + line + '" has no topic title.'); cur = null; return; }
       cur = { part: 'part' + h[1], title: line.replace(/^#+\s*/, ''), questions: [] };
       topics.push(cur);
       return;
     }
     if (!cur) { errors.push('Line ' + (n + 1) + ' comes before any "P1 | Title" line and was skipped.'); return; }
+    if (cur.part === 'part2' && (kwList || KWHEAD.test(line))) {
+      if (!kwList) { kwList = true; return; }
+      if (!cur.questions.length) cur.questions.push({ question: '', keywords: [] });
+      cur.questions[0].keywords.push(...splitKeywords(line.replace(/^(?:\d+[.)]|[-•*–])\s*/, '')));
+      return;
+    }
+    if (KWHEAD.test(line)) { errors.push('Line ' + (n + 1) + ': in Part 1 and 3, put keywords on the same line ("Keywords: a, b") — skipped.'); return; }
     const kl = KWLINE.exec(line);
     if (kl) {
       const q = cur.questions[cur.questions.length - 1];
@@ -2661,6 +2675,7 @@ function libParseImport(text) {
     }
   });
   topics.forEach(tp => tp.questions.forEach(q => { q.keywords = [...new Set(q.keywords)]; }));
+  topics.forEach(tp => { tp.questions = tp.questions.filter(q => q.question); });
   topics.filter(tp => !tp.questions.length).forEach(tp => errors.push('"' + tp.title + '" has no questions.'));
   return { topics: topics.filter(tp => tp.questions.length), errors };
 }
@@ -2702,8 +2717,8 @@ function openLibraryImport() {
   document.getElementById('dm-body').innerHTML = `<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">
       <div style="font-size:13px;color:var(--g700);line-height:1.7">
         Start each topic with a line like <code>P1 | Art</code>, <code>P2 | A book you enjoyed</code> or <code>P3 | Reading</code> — that line is the topic's title.
-        <b>Part 1 / 3:</b> one question per line. <b>Part 2:</b> the lines under it are the cue card.
-        <b>Keywords:</b> <code>[keywords: a, b]</code> at the end of a question, or a line <code>Keywords: a, b</code> under it.
+        <b>Part 1 / 3:</b> one question per line. <b>Part 2:</b> the lines under it are the cue card (with its "You should say" points).
+        <b>Keywords:</b> <code>[keywords: a, b]</code> at the end of a question, or a line <code>Keywords: a, b</code> under it; in Part 2 a line <code>Keywords:</code> alone, then one or more keywords per line.
         A topic with the same title and part as one already in the Library replaces its questions.
         <br><em>Mỗi topic bắt đầu bằng dòng "P1 | Tên topic". Part 1/3: mỗi dòng một câu hỏi. Part 2: các dòng bên dưới là cue card. Keyword đặt trong [keywords: …] cuối câu hoặc dòng "Keywords: …".</em></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
