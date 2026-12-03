@@ -2632,7 +2632,9 @@ Should children read more books? [keywords: imagination]
 `;
 function libParseImport(text) {
   const topics = [], errors = [];
-  const HEAD = /^\s*#*\s*(?:p|part)\s*([123])(?![0-9])\s*(?:[:|\-–—.)]\s*)?(.*)$/i;
+  // An optional school/series prefix joined by _ - or | ("DNU_P1_…", "DNU | P2 | …"); no
+  // spaces in it, so a question that merely mentions "part 1" is not a heading.
+  const HEAD = /^\s*#*\s*(?:[A-Za-z0-9]+\s*(?:[_-]|\|\s*))?(?:p|part)\s*([123])(?![0-9])\s*(?:[:|\-–—._)]\s*)?(.*)$/i;
   const KWLINE = /^\s*(?:key\s*words?|kw)\s*[:：]\s*(.+)$/i;
   const KWTAIL = /\s*[\[(](?:key\s*words?|kw)\s*[:：]\s*([^\])]*)[\])]\s*$/i;
   const KWHEAD = /^\s*(?:key\s*words?|kw|vocabulary|useful (?:words|vocabulary))\s*[:：]?\s*$/i;
@@ -2716,7 +2718,7 @@ function openLibraryImport() {
   document.getElementById('dm-meta').textContent = 'Many topics at once: Part 1, 2 and 3, with keywords';
   document.getElementById('dm-body').innerHTML = `<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">
       <div style="font-size:13px;color:var(--g700);line-height:1.7">
-        Start each topic with a line like <code>P1 | Art</code>, <code>P2 | A book you enjoyed</code> or <code>P3 | Reading</code> — that line is the topic's title.
+        Start each topic with a line like <code>P1 | Art</code>, <code>P2 | A book you enjoyed</code> or <code>P3 | Reading</code> — that line is the topic's title (a prefix such as <code>DNU_P1_Art</code> is fine).
         <b>Part 1 / 3:</b> one question per line. <b>Part 2:</b> the lines under it are the cue card (with its "You should say" points).
         <b>Keywords:</b> <code>[keywords: a, b]</code> at the end of a question, or a line <code>Keywords: a, b</code> under it; in Part 2 a line <code>Keywords:</code> alone, then one or more keywords per line.
         A topic with the same title and part as one already in the Library replaces its questions.
