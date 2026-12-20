@@ -1563,6 +1563,7 @@ FB.setGasUrl(GAS_URL);
 async function gasCall(action, payload = {}) {
   const j = await FB.call(action, payload);
   if (j && j.success === false && j.error === 'SESSION_EXPIRED') handleSessionExpired();
+  if (j && j.success === false && j.error === 'CLASS_CLOSED') handleSessionExpired(true);
   return j;
 }
 
@@ -1652,16 +1653,16 @@ async function flushOutbox(quiet, force) {
 window.addEventListener('online', () => { flushOutbox(); });
 
 let _expiredHandled = false;
-function handleSessionExpired() {
+function handleSessionExpired(classClosed) {
   if (_expiredHandled) return;   // one redirect, however many calls were in flight
   _expiredHandled = true;
   const wasTeacher = !!A.teacherToken;
   clearSession();
   SS('S-auth');
   switchAuthTab('login');
-  toast(wasTeacher
-    ? 'Teacher session ended — please sign in again.'
-    : 'Your session ended. Please sign in again.', 'info', 6000);
+  toast(classClosed
+    ? 'Your class has been closed, so this account can no longer sign in. Please contact your teacher. · Lớp của bạn đã đóng nên tài khoản không đăng nhập được nữa.'
+    : wasTeacher ? 'Teacher session ended — please sign in again.' : 'Your session ended. Please sign in again.', classClosed ? 'error' : 'info', classClosed ? 12000 : 6000);
   setTimeout(() => { _expiredHandled = false; }, 1500);
 }
 
@@ -7681,10 +7682,10 @@ window.addEventListener('load', () => {
       } else if (A.user && A.sessionToken) {
         try {
           const chk = await cachedCall('student.getOverview');
-          if (chk && chk.success === false && (chk.error === 'SESSION_EXPIRED' || /token|session|not found/i.test(chk.error || ''))) {
+          if (chk && chk.success === false && (chk.error === 'SESSION_EXPIRED' || chk.error === 'CLASS_CLOSED' || /token|session|not found/i.test(chk.error || ''))) {
             clearSession();
             SS('S-auth'); switchAuthTab('login');
-            toast('Please sign in again.', 'info', 5000);
+            if (chk.error !== 'CLASS_CLOSED') toast('Please sign in again.', 'info', 5000);   // closed class: its own message is shown
           } else {
             SS('S-student'); studentTab('overview'); resetIdleTimer();
           }

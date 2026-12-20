@@ -197,6 +197,8 @@ async function login(p) {
   if (u.role === 'Teacher' || !u.studentId) { await auth.signOut(); return fail('Account not found.'); }
   if (u.status === 'Archived') { await auth.signOut(); return fail('This account has been removed. Please contact your teacher.'); }
   const [cls, pub] = await Promise.all([fs.doc('classes/' + up(u.classId)).get(), fs.doc('settings/public').get()]);
+  // An archived (closed) class signs its students out.
+  if (cls.exists && cls.data().Status === 'Archived') { await auth.signOut(); _me = null; return fail(CLASS_CLOSED_MSG); }
   return ok({
     sessionToken: 'fb',
     scoreAdjust: parseFloat(pub.exists && pub.data().ScoreAdjust) || 0,
@@ -301,7 +303,13 @@ async function myAssignments() {
   return docs(qs);
 }
 
+const CLASS_CLOSED_MSG = 'Your class has been closed, so this account can no longer sign in. Please contact your teacher. · Lớp của bạn đã đóng nên tài khoản không đăng nhập được nữa. Vui lòng liên hệ giáo viên.';
+// A student still signed in when the class was archived is signed out the
+// next time the app opens (the overview is the first thing it loads).
 async function getOverview() {
+  const u = await me();
+  const cls = await fs.doc('classes/' + up(u.classId)).get();
+  if (cls.exists && cls.data().Status === 'Archived') { await signOut(); return fail('CLASS_CLOSED'); }
   const sessions = await myRows();
   const topics = {};
   sessions.forEach(s => {
