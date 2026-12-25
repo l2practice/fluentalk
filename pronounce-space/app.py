@@ -30,7 +30,7 @@ log = logging.getLogger("pronounce")
 torch.set_num_threads(int(os.environ.get("TORCH_THREADS", "2")))
 
 ORIGINS = [o.strip() for o in os.environ.get(
-    "ALLOWED_ORIGINS", "https://l2practice.github.io,http://localhost:8099").split(",") if o.strip()]
+    "ALLOWED_ORIGINS", "https://l2practice.github.io,https://fluentalk.vercel.app,http://localhost:8099").split(",") if o.strip()]
 MAX_BYTES = 12 * 1024 * 1024
 MAX_QUEUE = int(os.environ.get("MAX_QUEUE", "12"))
 
