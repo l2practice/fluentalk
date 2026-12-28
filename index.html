@@ -2455,6 +2455,9 @@ function openTestTaskEditor(id) {
 async function saveTestTaskForm(id) {
   const v = k => document.getElementById(k)?.value || '';
   const classes = [...document.querySelectorAll('input[name="tt-class"]:checked')].map(x => x.value);
+  // A long window is usually a mistyped year (18/01/2026 for 18/01/2027): ask first.
+  const days = Math.round((new Date(v('tt-to')) - new Date(v('tt-from'))) / 86400000) + 1;
+  if (days > 35 && !confirm('This test stays open for ' + days + ' days (' + fmtDay(v('tt-from')) + ' – ' + fmtDay(v('tt-to')) + '). Is that right?\n\nBài này mở ' + days + ' ngày. Kiểm tra lại năm của ngày From / To. Đúng thì bấm OK.')) return;
   try {
     const r = await gasCall('teacher.saveTestTask', { taskId: id, name: v('tt-name').trim(), from: v('tt-from'), to: v('tt-to'), classes,
       attachExisting: !!document.getElementById('tt-attach')?.checked });
