@@ -151,7 +151,11 @@ textarea.form-input{resize:vertical;min-height:72px;line-height:1.6}
 .divider{height:1px;background:var(--g200);margin:20px 0}
 .empty{text-align:center;color:var(--g400);padding:48px 20px;font-size:14px;line-height:2}
 .empty svg{margin-bottom:10px;opacity:.3}
-.toast-wrap{position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+.help-fab{position:fixed;right:20px;bottom:20px;z-index:800;width:48px;height:48px;border-radius:50%;background:var(--blue);color:var(--ink-on-accent,#fff);
+  display:flex;align-items:center;justify-content:center;font:800 24px/1 var(--f);text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.22);transition:transform .15s}
+.help-fab:hover{transform:scale(1.07)}
+@media (max-width:600px){.help-fab{right:14px;bottom:14px;width:42px;height:42px;font-size:21px}}
+.toast-wrap{position:fixed;bottom:84px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px}
 .toast{background:var(--g800);color:#fff;padding:11px 18px;border-radius:var(--rl);font-size:13px;font-weight:500;box-shadow:var(--shl);animation:toastIn .22s ease;max-width:360px;display:flex;align-items:center;gap:8px}
 .toast.success{background:var(--green-d)}
 .toast.error{background:var(--red-d)}
@@ -1464,6 +1468,8 @@ svg{flex-shrink:0}
 <!-- Toast -->
 <div class="nav-backdrop" id="nav-backdrop" onclick="closeNav()"></div>
 <div class="toast-wrap" id="toast-wrap"></div>
+<!-- How to use the app: on every screen from sign-in on (under the Test Simulation stage, which covers it). -->
+<a class="help-fab" href="guide.html" target="_blank" rel="noopener" title="Hướng dẫn sử dụng · How to use FluenTalk" aria-label="Hướng dẫn sử dụng">?</a>
 
 <script src="cefr-dict.js"></script>
 <script src="lexcoach.js"></script>
@@ -2393,14 +2399,28 @@ function testTaskStatus(t) {
   const today = localDateInputValue(new Date());
   return today < t.From ? ['Upcoming', 'badge-grey'] : today > t.To ? ['Closed', 'badge-grey'] : ['Open now', 'badge-green'];
 }
-const fmtDay = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+const fmtDay = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+// Click a column heading to sort by it; click again to reverse.
+let _ttSort = { col: 'from', dir: -1 };
+function sortTestTasks(col) {
+  _ttSort = _ttSort.col === col ? { col, dir: -_ttSort.dir } : { col, dir: col === 'from' ? -1 : 1 };
+  const el = document.getElementById('tt-card');
+  if (el) el.outerHTML = testTasksCardHtml();
+}
 function testTasksCardHtml() {
   const cname = id => (_teacherClasses.find(c => String(c.ClassID).toUpperCase() === id) || {}).ClassName || id;
-  return `<div class="card" style="margin-bottom:18px">
+  const rank = { 'Open now': 0, Upcoming: 1, Closed: 2 };
+  const key = {
+    name: t => t.Name, from: t => t.From + ' ' + t.To,
+    classes: t => (t.Classes || []).map(cname).join(', '), status: t => rank[testTaskStatus(t)[0]] + ' ' + t.From
+  }[_ttSort.col];
+  const rows = _testTasks.slice().sort((a, b) => String(key(a)).localeCompare(String(key(b)), undefined, { numeric: true, sensitivity: 'base' }) * _ttSort.dir);
+  const head = (col, label) => `<th onclick="sortTestTasks('${col}')" style="cursor:pointer;user-select:none" title="Sort by ${label}">${label} ${_ttSort.col === col ? (_ttSort.dir > 0 ? '↑' : '↓') : '↕'}</th>`;
+  return `<div class="card" id="tt-card" style="margin-bottom:18px">
     <div class="card-title" style="margin-bottom:4px;display:flex;align-items:center;gap:8px"><span class="h-ic" style="margin:0">${ic('exam')}</span>Test Simulation tests</div>
     <div style="font-size:12px;color:var(--g600);margin-bottom:10px">Students see a test while it is open, choose it in Test Simulation, paste their questions and practise; each try is numbered. · Sinh viên chọn bài đang mở trong Test Simulation; mỗi lần luyện được đánh số.</div>
-    ${_testTasks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Test</th><th>Dates</th><th>Classes</th><th>Status</th><th></th></tr></thead><tbody>
-      ${_testTasks.map(t => { const [st, cls] = testTaskStatus(t); return `<tr>
+    ${_testTasks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr>${head('name', 'Test')}${head('from', 'Dates')}${head('classes', 'Classes')}${head('status', 'Status')}<th></th></tr></thead><tbody>
+      ${rows.map(t => { const [st, cls] = testTaskStatus(t); return `<tr>
         <td style="font-weight:700">${_h(t.Name)}</td>
         <td style="white-space:nowrap">${fmtDay(t.From)} – ${fmtDay(t.To)}</td>
         <td style="font-size:12px">${(t.Classes || []).map(c => _h(cname(c))).join(', ')}</td>

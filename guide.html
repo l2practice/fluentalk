@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn sử dụng FluenTalk</title>
+<link rel="icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#F7F6F3;--card:#FFFFFF;--ink:#1F1B17;--muted:#6B645C;--line:#E7E2DA;--acc:#C2643A;--acc-l:rgba(194,100,58,.10);--ok:#1E8449;--warn:#9A6212;--warn-l:rgba(183,131,42,.12);--code:#F1EDE6}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--card:#1C1C1C;--ink:#EDE8E2;--muted:#A79F96;--line:#2E2B28;--acc:#E0895F;--acc-l:rgba(224,137,95,.14);--ok:#6CC08B;--warn:#E6BE6E;--warn-l:rgba(217,164,65,.14);--code:#26231F}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:28px 20px 80px}
+header{margin-bottom:22px}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 6px}
+.sub{color:var(--muted);font-size:15px}
+.sub a{color:var(--acc)}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin:18px 0 26px}
+nav.toc b{display:block;margin-bottom:6px}
+nav.toc ol{margin:0;padding-left:22px;columns:2;column-gap:28px}
+nav.toc a{color:var(--ink);text-decoration:none}
+nav.toc a:hover{color:var(--acc)}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin-bottom:18px}
+h2{font-size:1.3rem;margin:0 0 10px;color:var(--acc)}
+h3{font-size:1.05rem;margin:18px 0 6px}
+p{margin:8px 0}
+ul,ol{margin:8px 0;padding-left:22px}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--acc-l)}
+code,kbd{background:var(--code);border-radius:6px;padding:1px 6px;font-size:.92em}
+.btn{display:inline-block;background:var(--acc-l);color:var(--acc);border-radius:8px;padding:0 7px;font-weight:700;white-space:nowrap}
+figure{margin:14px 0}
+figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:12px;display:block;background:#fff}
+figure.doc img{max-width:520px}
+figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+.tip{background:var(--acc-l);border-radius:12px;padding:10px 14px;margin:12px 0}
+.warn{background:var(--warn-l);color:var(--ink);border-radius:12px;padding:10px 14px;margin:12px 0}
+.new{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;background:var(--ok);color:#fff;border-radius:999px;padding:1px 8px;vertical-align:3px;margin-left:6px}
+.qr{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.qr a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:14px;color:var(--ink);text-decoration:none;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}
+.qr img{width:120px;height:120px;background:#fff;border-radius:6px}
+.qr span{color:var(--acc);font-weight:700}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.back{position:fixed;right:18px;bottom:18px;background:var(--acc);color:#fff;text-decoration:none;border-radius:999px;padding:10px 16px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+@media (max-width:640px){table{font-size:14px}th,td{padding:6px 7px;overflow-wrap:anywhere}td .btn{white-space:normal}nav.toc ol{columns:1}.qr{grid-template-columns:1fr}.pair{grid-template-columns:1fr}section{padding:16px}h1{font-size:1.55rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Hướng dẫn sử dụng FluenTalk</h1>
+  <div class="sub">Luyện Speaking hằng tuần: Homework, JAM và Test Simulation · Mở app tại <a href="https://fluentalk.vercel.app/">fluentalk.vercel.app</a></div>
+</header>
+
+<nav class="toc"><b>Nội dung</b><ol>
+  <li><a href="#tuan">Mỗi tuần bạn cần làm gì?</a></li>
+  <li><a href="#key">Chuẩn bị: lấy 2 API key</a></li>
+  <li><a href="#dangky">Đăng ký và đăng nhập</a></li>
+  <li><a href="#dankey">Dán API key</a></li>
+  <li><a href="#homework">Làm Homework</a></li>
+  <li><a href="#thuam">Thu âm câu trả lời</a></li>
+  <li><a href="#jam">Luyện JAM</a></li>
+  <li><a href="#test">Test Simulation</a></li>
+  <li><a href="#doc">Xem nhận xét trong Google Doc</a></li>
+  <li><a href="#tiendo">Theo dõi tiến độ</a></li>
+  <li><a href="#loi">Lỗi thường gặp</a></li>
+</ol></nav>
+
+<section id="tuan">
+  <h2>1. Mỗi tuần bạn cần làm gì?</h2>
+  <p>Mỗi tuần, ứng dụng hiện 2 chủ đề mới trong mục <b>Homework</b>, ví dụ <code>DNU_P1_Festival</code> (Part 1) và <code>DNU_P2_Traditional products</code> (Part 2). Với mỗi chủ đề, bạn luyện <b>10 lần ở Homework</b> và <b>10 lần ở JAM</b>.</p>
+  <table>
+    <tr><th>Chủ đề (ví dụ)</th><th>Homework</th><th>JAM</th><th>Cộng</th></tr>
+    <tr><td>DNU_P1_Festival</td><td>10 lần</td><td>10 lần</td><td>20 lần</td></tr>
+    <tr><td>DNU_P2_Traditional products</td><td>10 lần</td><td>10 lần</td><td>20 lần</td></tr>
+    <tr><td><b>Tổng mỗi tuần</b></td><td><b>20 lần</b></td><td><b>20 lần</b></td><td><b>40 lần</b></td></tr>
+  </table>
+  <ul>
+    <li>1 lần Homework = trả lời hết các câu hỏi của chủ đề rồi bấm <span class="btn">Submit &amp; finish</span> ở câu cuối.</li>
+    <li>1 lần JAM = nói liên tục đủ 60 giây về chủ đề.</li>
+    <li>Phải hoàn thành trước deadline ghi trên thẻ bài. Hết hạn thì bài bị khoá và chuyển xuống mục <b>Old topics</b>.</li>
+  </ul>
+  <div class="tip">💡 Cột kiểm tra thường xuyên (Unit Guide, mục 8.2): làm đủ bài đúng hạn được 9 điểm, mỗi bài thiếu bị trừ 2 điểm. Có ít nhất một lần đạt 7.5+ trong cả học kỳ thì được thêm 1 điểm. Hãy luyện đều mỗi ngày, đừng dồn vào hôm cuối.</div>
+</section>
+
+<section id="key">
+  <h2>2. Chuẩn bị: lấy 2 API key (miễn phí)</h2>
+  <p>FluenTalk dùng 2 key của riêng bạn: <b>Gemini</b> để chấm điểm và <b>Groq</b> để chuyển giọng nói thành chữ. Mỗi key chỉ cần lấy một lần. Quét mã QR (hoặc bấm vào) để xem video hướng dẫn ngắn:</p>
+  <div class="qr">
+    <a href="https://www.youtube.com/shorts/irsgrlXCPfM" target="_blank" rel="noopener"><img src="guide/qr-gemini.png" alt="QR video lấy Gemini API key"><span>Gemini API key</span>Lấy tại aistudio.google.com</a>
+    <a href="https://www.youtube.com/shorts/RKo2n6WhPFQ" target="_blank" rel="noopener"><img src="guide/qr-groq.png" alt="QR video lấy Groq API key"><span>Groq API key</span>Lấy tại console.groq.com/keys</a>
+    <a href="https://fluentalk.vercel.app/"><img src="guide/qr-app.png" alt="QR mở FluenTalk"><span>Mở FluenTalk</span>fluentalk.vercel.app</a>
+  </div>
+  <ul>
+    <li>Key Groq phải tạo ở <b>console.groq.com</b>. Dán nhầm key Gemini vào ô Groq thì ứng dụng báo lỗi ngay khi bấm Save.</li>
+    <li>Key được lưu trên trình duyệt của máy bạn đang dùng. Đổi máy, đổi trình duyệt hoặc xoá dữ liệu trình duyệt thì phải dán lại key.</li>
+    <li><b>Không chia sẻ key cho người khác.</b> Key miễn phí có giới hạn số lần dùng mỗi giờ; dùng chung key thì cả nhóm dễ bị báo lỗi "hết lượt" giữa bài.</li>
+  </ul>
+</section>
+
+<section id="dangky">
+  <h2>3. Đăng ký và đăng nhập</h2>
+  <p>Mở FluenTalk bằng Chrome (máy tính hoặc điện thoại). Lần đầu, chọn tab <b>Register</b> và điền <b>đủ tất cả các ô</b>:</p>
+  <figure><img src="guide/register.jpg" alt="Màn hình tạo tài khoản" loading="lazy"><figcaption>Hình 1. Tạo tài khoản</figcaption></figure>
+  <ul>
+    <li><b>Student ID</b>: mã số sinh viên (MSSV).</li>
+    <li><b>Class ID</b>: mã lớp do giảng viên cung cấp (viết hoa hay thường đều được).</li>
+    <li><b>Full name</b>: họ tên đầy đủ.</li>
+    <li><b>Date of birth</b> và <b>Phone</b>: ngày sinh và số điện thoại của bạn. Mỗi số điện thoại chỉ đăng ký được một tài khoản.</li>
+    <li><b>Email</b>: email bạn dùng thường xuyên (dùng để đăng nhập và lấy lại mật khẩu).</li>
+    <li><b>Password</b>: ít nhất 6 ký tự, rồi bấm <span class="btn">Create Account</span>.</li>
+  </ul>
+  <p>Những lần sau, vào tab <b>Sign In</b> và đăng nhập bằng <b>email hoặc MSSV</b> cùng mật khẩu.</p>
+  <figure><img src="guide/signin.jpg" alt="Màn hình đăng nhập" loading="lazy"><figcaption>Hình 2. Đăng nhập (Sign In)</figcaption></figure>
+  <div class="warn">Khi lớp học kết thúc và giảng viên đóng lớp, tài khoản của lớp đó không đăng nhập được nữa. App sẽ báo "Lớp của bạn đã đóng…".</div>
+</section>
+
+<section id="dankey">
+  <h2>4. Dán API key</h2>
+  <p>Sau khi đăng nhập, chọn <b>Practice</b> ở thanh bên trái.</p>
+  <figure><img src="guide/practice.jpg" alt="Trang Practice" loading="lazy"><figcaption>Hình 3. Trang Practice</figcaption></figure>
+  <ul>
+    <li>Dán <b>Gemini API key</b> vào ô thứ nhất, bấm <span class="btn">Save</span>.</li>
+    <li>Dán <b>Groq API key</b> vào ô thứ hai, bấm <span class="btn">Save</span>. App kiểm tra key ngay; key dùng được thì bên cạnh hiện <b>✓ Key OK</b> thay cho <i>Not set</i>.</li>
+    <li><b>Homework</b>: làm bài của giảng viên (mục 5). <b>JAM – Just A Minute</b>: luyện nói 1 phút (mục 7). <b>Test Simulation</b>: thi thử đủ Part 1–2–3 (mục 8).</li>
+  </ul>
+</section>
+
+<section id="homework">
+  <h2>5. Làm Homework</h2>
+  <p>Bấm <b>Homework</b>. Các bài còn hạn nằm trong mục <b>Pending</b>.</p>
+  <figure><img src="guide/homework-list.jpg" alt="Danh sách Homework" loading="lazy"><figcaption>Hình 4. Danh sách Homework</figcaption></figure>
+  <ul>
+    <li>Số lần đã làm, ví dụ <b>3/10 attempts</b>. Đủ 10/10 là xong chủ đề đó.</li>
+    <li>Tên chủ đề và deadline. Góc phải thẻ ghi số ngày còn lại.</li>
+    <li>Bấm <span class="btn">Start</span> (lần đầu) hoặc <span class="btn">Continue</span> (các lần sau) để luyện.</li>
+  </ul>
+  <p>Màn hình tiếp theo hiện chủ đề, các câu hỏi và từ khoá giảng viên gợi ý. Đọc kỹ rồi bấm <span class="btn">Start Session</span> ở cuối trang.</p>
+  <div class="pair">
+    <figure><img src="guide/hw-part1.jpg" alt="Bài Part 1" loading="lazy"><figcaption>Hình 5. Bài Part 1: (1) chủ đề, (2) từ khoá gợi ý</figcaption></figure>
+    <figure><img src="guide/hw-part2.jpg" alt="Bài Part 2" loading="lazy"><figcaption>Hình 6. Bài Part 2: đề bài (cue card) và từ khoá, bấm Start Session để bắt đầu</figcaption></figure>
+  </div>
+</section>
+
+<section id="thuam">
+  <h2>6. Thu âm câu trả lời</h2>
+  <figure><img src="guide/answer.jpg" alt="Màn hình trả lời từng câu" loading="lazy"><figcaption>Hình 7. Màn hình trả lời từng câu</figcaption></figure>
+  <ul>
+    <li>Bấm nút micro (hoặc phím <kbd>SPACE</kbd>) để bắt đầu nói. Bấm lại để dừng.</li>
+    <li><span class="btn">💡 Show keywords</span>: xem lại từ khoá gợi ý nếu cần.</li>
+    <li>Chờ dấu ✓ hiện ra rồi bấm <span class="btn">Next</span>. Ứng dụng hỏi bạn muốn <b>Luyện tập lại</b> câu này hay đi tiếp.</li>
+  </ul>
+  <h3>Quy tắc quan trọng</h3>
+  <ul>
+    <li>Bấm ghi âm xong thì nói ngay, giữ ít nhất 2–3 giây. Mỗi câu trả lời phải có <b>ít nhất 10 từ</b>; ngắn hơn thì không sang câu sau được.</li>
+    <li>Part 2 có <b>1 phút chuẩn bị</b> (Prep) và tối đa <b>2 phút nói</b>, như thi thật.</li>
+    <li>Trả lời hết câu cuối và bấm <span class="btn">Submit &amp; finish</span> thì được tính 1 lần.</li>
+    <li>Ở các lần <b>3, 5, 8 và 10</b> (và 13, 15, 18… nếu luyện thêm), AI chấm band điểm và nhận xét từng câu. Các lần khác bạn xem lại transcript (lời mình nói) để tự sửa.</li>
+    <li>Ở lần được chấm, nếu lớp bạn có bật kiểm tra phát âm, kết quả có thêm khung <b>🗣️ Pronunciation</b>: các từ phát âm chưa đúng, nút <span class="btn">▶ You</span> (nghe lại mình nói) và <span class="btn">▶ Model</span> (nghe mẫu). Nếu app báo sai mà bạn chắc mình nói đúng, bấm <span class="btn">⚑ Report</span> để giảng viên xem lại.</li>
+    <li>Giữa hai lần luyện có <b>20 giây nghỉ</b> để xem lại nhận xét. Hết 20 giây mới luyện tiếp được.</li>
+  </ul>
+  <div class="tip">💡 Nên đeo tai nghe có micro và ngồi chỗ yên tĩnh để transcript chính xác hơn.</div>
+</section>
+
+<section id="jam">
+  <h2>7. Luyện JAM – Just A Minute</h2>
+  <p>Về <b>Practice</b> rồi bấm <b>JAM – Just A Minute</b>. Chọn đúng chủ đề của tuần.</p>
+  <div class="pair">
+    <figure><img src="guide/jam-topics.jpg" alt="Chọn chủ đề JAM" loading="lazy"><figcaption>Hình 8. Chọn chủ đề JAM</figcaption></figure>
+    <figure><img src="guide/jam-run.jpg" alt="Đang nói JAM" loading="lazy"><figcaption>Hình 9. Đang nói JAM</figcaption></figure>
+  </div>
+  <p>Sau 3 giây đếm ngược, đồng hồ chạy 60 giây. Nói liên tục cả phút: không dừng lâu, không lặp lại ý, không lạc đề. Hết giờ, ứng dụng tự dừng, chuyển lời nói thành chữ và chấm điểm, nhận xét. Bấm <span class="btn">Try again</span> để làm lần tiếp theo.</p>
+  <ul>
+    <li>JAM chỉ chạy khi đã dán đủ 2 key.</li>
+    <li>Mỗi chủ đề làm 10 lần JAM. Một tuần có 2 chủ đề thì làm 20 lần JAM.</li>
+  </ul>
+</section>
+
+<section id="test">
+  <h2>8. Test Simulation – thi thử đủ 3 Part <span class="new">MỚI</span></h2>
+  <p>Vào <b>Practice → Test Simulation</b>. Bài thi chạy toàn màn hình như phòng thi thật, khoảng 11–14 phút. Examiner (giọng đọc của máy) đọc từng câu hỏi.</p>
+  <ol>
+    <li><b>Chọn bài</b> trong ô <b>Your test · Chọn bài</b>, ví dụ <code>W4</code>. Đây là bài giảng viên mở cho tuần này; nếu chỉ có một bài đang mở thì app chọn sẵn. Thẻ bài ghi bạn đã làm mấy lần và lần này là lần thứ mấy.</li>
+    <li><b>Dán ngân hàng câu hỏi</b> vào 3 ô: Part 1 (ít nhất 4 topic, mỗi topic bắt đầu bằng dòng tên topic), Part 2 (cue card, có thể kèm câu hỏi Part 3 dưới dòng <code>Part 3</code>), Part 3 (tuỳ chọn). App tự chọn 3 topic Part 1, 1 cue card và 5–6 câu Part 3.</li>
+    <li>Bấm <span class="btn">Listen · Nghe thử</span> để kiểm tra loa và chọn giọng examiner (giọng có dấu ★ là giọng tự nhiên nhất).</li>
+    <li>Bấm <span class="btn">Start the test</span> và cho phép dùng micro.</li>
+  </ol>
+  <h3>Trong lúc thi</h3>
+  <ul>
+    <li>Examiner đọc xong câu hỏi thì app <b>tự ghi âm</b>. Lúc đang đọc câu hỏi, nút là micro màu xám (chưa ghi).</li>
+    <li>Khi đang ghi âm, nút là <b>ô vuông đỏ (stop)</b>. Trả lời xong thì bấm ô vuông đỏ (hoặc phím <kbd>SPACE</kbd>) để sang câu tiếp. Đừng bấm khi chưa nói xong.</li>
+    <li>Part 2: 1 phút chuẩn bị, có 4 ô ghi chú; sau đó nói tối đa 2 phút.</li>
+  </ul>
+  <h3>Sau khi thi</h3>
+  <ul>
+    <li>Kết quả hiện band từng Part và điểm từng câu; bản nhận xét đầy đủ nằm trong Google Doc (mục 9).</li>
+    <li>Nếu thấy <b>"The AI grader was busy"</b>: bấm <span class="btn">Grade again</span> <b>ngay trên trang kết quả</b>, đừng thoát ra. Rời trang rồi thì không chấm lại được.</li>
+    <li>Nếu thấy <b>"None of your answers could be transcribed"</b>: đọc lý do bên dưới. Nếu do mạng hoặc key Groq hết lượt, đợi một lúc rồi bấm <span class="btn">Send again · Gửi lại</span>, không cần thi lại.</li>
+    <li>Muốn thi lại: bấm lại tên bài trong Test Simulation, hoặc vào <b>History</b> bấm <span class="btn">Re-try</span>. Mỗi lần thi được tính thêm một lượt.</li>
+  </ul>
+</section>
+
+<section id="doc">
+  <h2>9. Xem nhận xét trong Google Doc <span class="new">MỚI</span></h2>
+  <p>Mỗi lần được AI chấm, nhận xét đầy đủ được lưu vào một <b>Google Doc</b> của riêng bạn. Doc chỉ có ở các lần <b>được chấm</b> (Homework lần 3, 5, 8, 10…; mọi lần JAM; mọi bài Test Simulation).</p>
+  <h3>Mở Doc ở đâu?</h3>
+  <table>
+    <tr><th>Loại bài</th><th>Ngay sau khi làm</th><th>Xem lại sau</th></tr>
+    <tr><td>Homework</td><td>Trang kết quả → <span class="btn">📄 Export to Google Doc</span></td><td><b>History</b> → dòng chủ đề → <span class="btn">📄 Doc</span></td></tr>
+    <tr><td>JAM</td><td>Trang kết quả → <span class="btn">📄 Export to Google Doc</span>, đợi vài giây rồi bấm <span class="btn">📄 Open Google Doc</span></td><td><b>History</b> → dòng JAM → <span class="btn">📄 Doc</span></td></tr>
+    <tr><td>Test Simulation</td><td>App tự lưu Doc ("Saving to Google Docs…"), xong thì bấm <span class="btn">📄 Open Docs</span></td><td><b>History</b> → dòng bài thi → <span class="btn">📄 Docs</span></td></tr>
+  </table>
+  <ul>
+    <li><b>Homework:</b> mỗi chủ đề một Doc; các lần được chấm nối tiếp nhau trong cùng Doc (Attempt 3, Attempt 5…), lần cũ ở trên.</li>
+    <li><b>JAM:</b> một Doc chung cho tất cả các lần JAM, lần mới thêm vào cuối.</li>
+    <li><b>Test Simulation:</b> mỗi bài thi một Doc riêng.</li>
+  </ul>
+  <h3>Đọc Doc thế nào?</h3>
+  <div class="pair">
+    <figure class="doc"><img src="guide/doc-homework-1.jpg" alt="Doc Homework: điểm và hồ sơ ngôn ngữ" loading="lazy"><figcaption>Hình 10. Doc Homework: bảng điểm và số đo bài nói (tên sinh viên đã được che)</figcaption></figure>
+    <figure class="doc"><img src="guide/doc-homework-2.jpg" alt="Doc Homework: sửa lỗi từng câu" loading="lazy"><figcaption>Hình 11. Từng câu: bạn đã nói gì, lỗi và cách sửa</figcaption></figure>
+  </div>
+  <ol>
+    <li><b>Bảng điểm</b>: Overall và 4 tiêu chí IELTS (Fluency, Lexical, Grammar, Pronunciation). Màu xanh: tốt (6.5+), vàng: trung bình, đỏ: cần cải thiện. Đây là điểm ước tính để theo dõi tiến bộ, không phải điểm thi chính thức.</li>
+    <li><b>Measured profile (số đo)</b>: tốc độ nói (từ/phút), số lần ngắt quãng, tỉ lệ từ vựng B1 trở lên và các từ "xịn" bạn đã dùng, số thì và số câu phức.</li>
+    <li><b>Từng câu hỏi</b>:
+      <ul>
+        <li><b>🗣️ You said</b>: lời bạn nói (transcript) và band của câu đó (FC · LR · GR · P).</li>
+        <li><b>🔧 Corrections</b>: <span style="color:#C0392B;font-weight:700">❌ chỗ sai</span> → <span style="color:var(--ok);font-weight:700">✅ cách sửa</span>, kèm 💡 lý do.</li>
+        <li><b>💡 Tip</b>: lời khuyên cho câu đó. <b>🌟 Say it like this</b>: cách một người nói lưu loát sẽ trả lời.</li>
+      </ul></li>
+  </ol>
+  <figure class="doc"><img src="guide/doc-jam.jpg" alt="Doc JAM" loading="lazy"><figcaption>Hình 12. Doc JAM: mỗi lần nói có bảng điểm, nhận xét logic và lời bạn nói, tô màu theo cấp độ từ vựng</figcaption></figure>
+  <ul>
+    <li>Trong phần lời bạn nói, từ được tô màu theo cấp độ CEFR: <b style="color:#1D6FD8">B1</b>, <b style="color:#7C3AED">B2</b>, <b style="color:#B7791F">C1</b>, <b style="color:#C0392B">C2</b>; từ đệm như "um" bị gạch ngang.</li>
+    <li>Cuối mỗi lần có <b>collocations</b> bạn dùng đúng, từ nên thay thế (từ lặp nhiều lần), idiom gợi ý theo chủ đề.</li>
+  </ul>
+  <div class="tip">💡 Cách dùng hiệu quả: trước lần luyện tiếp theo, mở Doc, đọc lại phần <b>Corrections</b> và <b>Say it like this</b> của lần trước, rồi cố nói lại các câu đó cho đúng.</div>
+</section>
+
+<section id="tiendo">
+  <h2>10. Theo dõi tiến độ</h2>
+  <ul>
+    <li><b>Homework</b>: thanh màu và con số x/10 trên mỗi thẻ cho biết bạn đã làm bao nhiêu lần.</li>
+    <li><b>History</b>: xem lại các lần đã luyện, điểm từng lần, mở Doc, và nút <span class="btn">Re-try</span> để luyện lại.</li>
+    <li><b>Old topics</b>: các bài đã hết hạn, chia thành <b>Completed</b> (đã đủ 10 lần) và <b>Incomplete</b> (chưa đủ).</li>
+    <li>Nếu giảng viên cho phép gia hạn, thẻ bài có nút <span class="btn">Extend to …</span>. Nếu thẻ ghi <b>No extension allowed</b> thì không gia hạn được.</li>
+  </ul>
+</section>
+
+<section id="loi">
+  <h2>11. Lỗi thường gặp</h2>
+  <table>
+    <tr><th>Hiện tượng</th><th>Cách xử lý</th></tr>
+    <tr><td>Không ghi âm được, báo lỗi micro</td><td>Cho phép trình duyệt dùng micro (biểu tượng ổ khoá cạnh thanh địa chỉ → Microphone → Allow). Dùng Chrome bản mới.</td></tr>
+    <tr><td>Báo key không hợp lệ</td><td>Kiểm tra key đã copy đủ chưa. Key Groq tạo ở console.groq.com, key Gemini ở aistudio.google.com. Tạo key mới rồi dán lại.</td></tr>
+    <tr><td>“Please set both API keys in Practice first”</td><td>Bạn chưa dán đủ 2 key. Quay lại mục 4.</td></tr>
+    <tr><td>“Please fill in all fields. Missing: …” khi đăng ký</td><td>Điền đủ các ô app ghi thiếu, kể cả Date of birth và Phone.</td></tr>
+    <tr><td>“Recording too short”</td><td>Bạn bấm dừng quá sớm. Nói ngay sau khi bấm ghi âm và giữ ít nhất 2 giây.</td></tr>
+    <tr><td>“Your answer is too short”</td><td>Câu trả lời chưa đủ 10 từ. Nói dài hơn, thêm lý do và ví dụ.</td></tr>
+    <tr><td>“Short pause between attempts”</td><td>Đang trong 20 giây nghỉ giữa hai lần. Đọc nhận xét rồi đợi hết giờ.</td></tr>
+    <tr><td>“The AI grader was busy”</td><td>Máy chủ AI đang quá tải. Homework/JAM: luyện lần tiếp theo sẽ được chấm. Test Simulation: bấm Grade again ngay trên trang kết quả.</td></tr>
+    <tr><td>“Groq is limiting your key” / hết lượt</td><td>Key Groq miễn phí bị giới hạn số giây ghi âm mỗi giờ. Không dùng chung key; đợi khoảng 1 tiếng hoặc dùng key riêng.</td></tr>
+    <tr><td>Examiner không đọc (Test Simulation)</td><td>Bấm Listen · Nghe thử, tăng âm lượng, tắt chế độ im lặng; chọn giọng khác trong ô chọn giọng. Câu hỏi luôn hiện chữ trên màn hình.</td></tr>
+    <tr><td>Không thấy bài của tuần</td><td>Kiểm tra lại Class ID lúc đăng ký. Hỏi giảng viên nếu vẫn không thấy.</td></tr>
+    <tr><td>Đổi máy thì mất key</td><td>Key lưu trên từng trình duyệt. Dán lại 2 key trên máy mới.</td></tr>
+  </table>
+  <p class="sub">Ảnh minh hoạ chụp từ giao diện FluenTalk, dùng tên và câu hỏi mẫu. Câu hỏi thật của mỗi tuần do giảng viên giao.</p>
+</section>
+</div>
+<a class="back" href="./">← Về FluenTalk</a>
+</body>
+</html>
