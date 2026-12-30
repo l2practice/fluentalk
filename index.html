@@ -1811,6 +1811,26 @@ window.addEventListener('resize', () => { if (window.innerWidth > 768) closeNav(
 // ════════════════════════════════════════════
 // TOAST
 // ════════════════════════════════════════════
+// Open a link in a new tab. A pop-up blocker (window.open after an await) or a
+// browser extension that replaces window.open would leave the button doing
+// nothing, so when no tab opens, show a link the user can click instead.
+function openTab(url, label = 'Open') {
+  let win = null;
+  try { win = typeof window.open === 'function' ? window.open(url, '_blank') : null; } catch (_) {}
+  if (win) return win;
+  document.getElementById('link-bar')?.remove();
+  const bar = document.createElement('div');
+  bar.id = 'link-bar';
+  bar.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9998;background:var(--white);border:1px solid var(--g200);box-shadow:var(--shm);border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px)';
+  bar.innerHTML = `<span style="font-size:20px">✅</span>
+    <div style="font-size:13px;color:var(--g700)">Ready. Your browser did not open a new tab, so use this link:</div>
+    <a href="${_h(url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;white-space:nowrap" onclick="setTimeout(() => this.parentElement.remove(), 300)">${_h(label)}</a>
+    <button class="btn btn-outline btn-sm" onclick="this.parentElement.remove()">✕</button>`;
+  document.body.appendChild(bar);
+  setTimeout(() => bar.remove(), 60000);
+  return null;
+}
+
 function toast(msg, type = 'info', dur = 3500) {
   const w = document.getElementById('toast-wrap');
   const el = document.createElement('div');
@@ -3714,7 +3734,8 @@ async function exportSessions() {
     // window.open() after an await is treated as a non-user gesture and gets
     // blocked by most pop-up blockers, which looked like "export does nothing".
     // Try to open, but always also show a clickable link that can't be blocked.
-    const win = window.open(res.url, '_blank');
+    let win = null;
+    try { win = typeof window.open === 'function' ? window.open(res.url, '_blank') : null; } catch (_) {}
     const zone = document.getElementById('teacher-content');
     const bar = document.createElement('div');
     bar.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9998;background:var(--white);border:1px solid var(--g200);box-shadow:var(--shm);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:14px;max-width:90%';
@@ -4772,7 +4793,7 @@ async function jamExportDoc() {
     if (!res.jamDoc) toast('Apps Script is still running the old Code.gs — paste the new one and deploy a New version for the full JAM Doc.', 'error', 9000);
     _jam.docUrl = res.url;
     clearTabCache();
-    window.open(res.url, '_blank');
+    openTab(res.url, '📄 Open Google Doc');
   } catch (e) { toast('Could not create the Google Doc: ' + e.message, 'error', 8000); }
   finally { _jam.docBusy = false; jamDocSlot(); }
 }
@@ -7288,7 +7309,7 @@ async function exportToDoc(sessionId, asTeacher) {
   try {
     const res = await gasCall(asTeacher ? 'teacher.exportDoc' : 'speak.exportDoc', { sessionId: id });
     if (!res.success) { toast(res.error, 'error', 6000); return; }
-    window.open(res.url, '_blank');
+    openTab(res.url, '📄 Open Google Doc');
     toast(res.alreadyPresent ? `Document already up to date — ${res.attempts} attempt(s)`
         : res.rebuilt         ? `Document rebuilt — all ${res.attempts} graded attempts, in order`
         : res.created         ? `Document created — ${res.attempts} graded attempt(s)`

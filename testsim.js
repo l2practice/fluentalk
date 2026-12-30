@@ -998,14 +998,15 @@ function tsOpenDoc(url, sessionId, asTeacher, studentId) {
   const id = (/[?&]id=([\w-]+)/.exec(url || '') || [])[1];
   if (id) url = 'https://docs.google.com/document/d/' + id + '/edit';
   if (url) {
-    const win = window.open('about:blank', '_blank');
+    let win = null;
+    try { win = typeof window.open === 'function' ? window.open('about:blank', '_blank') : null; } catch (_) {}
     gasCall(asTeacher ? 'teacher.formatDoc' : 'speak.formatDoc', { url, studentId })
       .then(res => { if (res && !res.success) toast('Could not apply document formatting: ' + (res.error || 'unknown error'), 'error', 7000); })
       .catch(err => toast('Could not apply document formatting: ' + err.message, 'error', 7000))
-      .finally(() => { if (win && !win.closed) win.location.href = url; else window.open(url, '_blank', 'noopener'); });
+      .finally(() => { if (win && !win.closed) win.location.href = url; else openTab(url, '📄 Open Docs'); });
     return;
   }
-  if (sessionId) tsMakeDoc(sessionId, asTeacher).then(() => { if (A.testDocUrl) window.open(A.testDocUrl, '_blank', 'noopener'); });
+  if (sessionId) tsMakeDoc(sessionId, asTeacher).then(() => { if (A.testDocUrl) openTab(A.testDocUrl, '📄 Open Docs'); });
 }
 
 // Everything the Doc shows, measured on this device: CEFR mix, words by
