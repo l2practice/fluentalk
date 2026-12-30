@@ -340,7 +340,7 @@ async function tsStart() {
   Voice.onSilent = () => { const a = document.getElementById('ts-alert'); if (a && !TS.keyBad) { a.style.display = 'block'; a.innerHTML = TS_SILENT_MSG; } };
   try { TS.ac = new (window.AudioContext || window.webkitAudioContext)(); TS.ac.resume?.(); } catch (e) { TS.ac = null; }
 
-  Object.assign(TS, { on: true, stopped: false, recs: [], trq: Promise.resolve(), done: 0, waiters: [], keyBad: false, limitShown: false, rateDead: false, retrying: false, t0: new Date().toISOString(), grades: {}, reports: {} });
+  Object.assign(TS, { on: true, stopped: false, recs: [], trq: Promise.resolve(), done: 0, waiters: [], keyBad: false, limitShown: false, rateDead: false, lastLimit: null, retrying: false, t0: new Date().toISOString(), grades: {}, reports: {} });
   TS.task = _tsTasks.find(t => t.TaskID === _tsPick) || null;
   TS.plan = tsBuildPlan(r.p1, r.cards, r.pool);
   TS.steps = TS.plan.part1.reduce((n, t) => n + t.qs.length, 0) + 1 + TS.plan.part3.length;
@@ -506,7 +506,7 @@ async function tsTranscribe(rec, blob, mime) {
   if (!blob || blob.size < 1500) { rec.err = 'silent'; TS.done++; tsProcStatus(); return; }
   for (let k = 0; k < 5; k++) {
     try {
-      const tr = await transcribeGroq(blob, mime);
+      const tr = await transcribeGroq(blob, mime, undefined, 'test');
       rec.studentAnswer = tr.text || ''; rec._words = tr.words || []; rec._dur = tr.duration || 0; rec.err = '';
       // Checked when the part ends (tsQueueGrade), all at once: the
       // pronunciation server then runs for a minute, not for the whole test.
@@ -516,7 +516,9 @@ async function tsTranscribe(rec, blob, mime) {
       rec.err = e.message || String(e);
       if (/key/i.test(rec.err)) { tsKeyProblem(rec.err); break; }
       const limited = /rate limit/i.test(rec.err);
-      if (limited) tsLimitNotice();
+      if (limited) { TS.lastLimit = e.rateLimit || TS.lastLimit; tsLimitNotice(); }
+      // A limit that frees up in minutes or hours: waiting 20 s won't help.
+      if (limited && e.rateLimit && e.rateLimit.waitSec > 90) TS.rateDead = true;
       // Answers are sent one after another: once one has waited the limit out
       // in vain, the rest try once and are kept for "Send again", or the end
       // of the test would wait 80 s per answer.
@@ -532,13 +534,14 @@ function tsLimitNotice() {
   if (TS.limitShown || TS.keyBad) return;
   TS.limitShown = true;
   const a = document.getElementById('ts-alert');
-  if (a) { a.style.display = 'block'; a.innerHTML = '<strong>Groq is limiting your key right now</strong> (free tier: audio per hour — is the key shared with others?). Keep going: your answers are kept and sent again automatically.<br><em>Groq đang giới hạn key của bạn (gói miễn phí giới hạn số giây ghi âm mỗi giờ — có dùng chung key không?). Cứ tiếp tục thi: bài nói được giữ lại và tự gửi lại.</em>'; }
+  if (a) { a.style.display = 'block'; a.innerHTML = '<strong>Groq is limiting your key right now</strong> (free tier: audio per hour — is the key shared with others?). Keep going: your answers are kept and sent again automatically.<br><em>Groq đang giới hạn key của bạn (gói miễn phí giới hạn số giây ghi âm mỗi giờ — có dùng chung key không?). Cứ tiếp tục thi: bài nói được giữ lại và tự gửi lại.</em>'; if (TS.lastLimit && TS.lastLimit.kind !== 'unknown') a.innerHTML += '<br>' + _h(groqLimitText(TS.lastLimit)); }
 }
 // Why no answer could be transcribed, in words the student can act on.
 function tsFailReason() {
   const errs = TS.recs.map(r => r.err || ((r.studentAnswer || '').trim() ? '' : 'empty'));
   const has = re => errs.some(e => re.test(e));
   if (TS.keyBad || has(/key/i)) return { kind: 'key', text: 'Your Groq key was rejected — paste it again in Practice (from console.groq.com). · Groq từ chối key — vào Practice dán lại key (lấy ở console.groq.com).' };
+  if (has(/rate limit/i) && TS.lastLimit && TS.lastLimit.kind !== 'unknown') return { kind: 'rate', text: groqLimitText(TS.lastLimit) + ' Then press Send again · Sau đó bấm Gửi lại.' };
   if (has(/rate limit/i)) return { kind: 'rate', text: 'Groq\'s free limit for your key was reached (audio seconds per hour — often because a key is shared). Wait about an hour, or use your own key, then press Send again. · Key Groq đã hết lượt miễn phí trong giờ (thường do dùng chung key). Đợi khoảng 1 tiếng hoặc dùng key riêng rồi bấm Gửi lại.' };
   if (has(/load failed|failed to fetch|network|timed? ?out/i)) return { kind: 'network', text: 'The connection dropped while sending your answers. Check Wi-Fi, then press Send again. · Mạng bị lỗi khi gửi bài. Kiểm tra Wi-Fi rồi bấm Gửi lại.' };
   if (errs.every(e => e === 'silent' || e === 'empty')) return { kind: 'mic', text: 'The microphone recorded only silence. Check that the right microphone is selected and not muted, then take the test again. · Micro chỉ thu được im lặng. Kiểm tra đúng micro và không bị tắt tiếng rồi thi lại.' };

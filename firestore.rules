@@ -77,6 +77,12 @@ service cloud.firestore {
                     && request.resource.data.status == 'new';
       allow update, delete: if isTeacher();
     }
+    // Groq free-tier limits a student's key reached (logged by the app).
+    match /quotaEvents/{id} {
+      allow read, delete: if isTeacher();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
     match /extensionRequests/{id} {
       allow read: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid

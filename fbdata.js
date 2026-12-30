@@ -874,6 +874,33 @@ async function deletePronReport(p) {
   return ok();
 }
 
+// Groq refused a recording because the student's key reached a free-tier
+// limit. Logged so the teacher can see who hits it, which limit, and whether
+// several students use the same Groq account (keyAccount: a short hash of
+// Groq's organization id, never the key).
+async function logQuota(p) {
+  const u = await me();
+  if (u.role === 'Teacher') return ok();
+  await fs.collection('quotaEvents').add({
+    uid: u.uid, studentId: u.studentId || '', name: u.fullName || '', classId: u.classId || '',
+    createdAt: FV.serverTimestamp(), created: new Date().toISOString(),
+    kind: cut(p.kind, 20), waitSec: Math.max(0, Math.min(864000, Math.round(+p.waitSec || 0))),
+    used: Math.round(+p.used || 0), limit: Math.round(+p.limit || 0),
+    keyAccount: cut(p.keyAccount, 16), model: cut(p.model, 40), where: cut(p.where, 20)
+  });
+  return ok();
+}
+async function getQuotaEvents(p) {
+  const since = new Date(Date.now() - Math.min(90, +p.days || 14) * 86400000).toISOString();
+  const snap = await fs.collection('quotaEvents').where('created', '>=', since).orderBy('created', 'desc').limit(3000).get();
+  return ok({ data: snap.docs.map(d => Object.assign({ id: d.id }, d.data(), { createdAt: undefined })) });
+}
+async function clearQuotaEvents() {
+  const snap = await fs.collection('quotaEvents').limit(450).get();
+  const b = fs.batch(); snap.docs.forEach(d => b.delete(d.ref)); await b.commit();
+  return ok({ deleted: snap.size, more: snap.size === 450 });
+}
+
 async function getExtensionRequests(p) {
   let q = fs.collection('extensionRequests');
   if (!p || p.status !== 'all') q = q.where('status', '==', (p && p.status) || 'pending');
@@ -942,7 +969,8 @@ const ACTIONS = {
   'student.getPeerComparison': getPeerComparison, 'student.getJamTopics': getJamTopics,
   'student.requestExtension': selfExtend, 'student.selfExtend': selfExtend,
   'speak.findExisting': findExisting, 'speak.saveResult': saveResult, 'speak.regradeTest': regradeTest,
-  'speak.reportPron': reportPron, 'speak.pronPolicy': pronPolicy, 'speak.getTestTasks': myTestTasks,
+  'speak.reportPron': reportPron, 'speak.logQuota': logQuota,
+  'teacher.getQuotaEvents': getQuotaEvents, 'teacher.clearQuotaEvents': clearQuotaEvents, 'speak.pronPolicy': pronPolicy, 'speak.getTestTasks': myTestTasks,
   'teacher.getTestTasks': getTestTasks, 'teacher.saveTestTask': saveTestTask, 'teacher.deleteTestTask': deleteTestTask,
   'teacher.getPronReports': getPronReports, 'teacher.setPronReport': setPronReport, 'teacher.deletePronReport': deletePronReport,
   'teacher.getClasses': getClasses, 'teacher.createClass': createClass,
