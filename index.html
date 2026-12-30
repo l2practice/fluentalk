@@ -7859,9 +7859,9 @@ function progSearchHtml() {
       ? date('from', 'From') + date('to', 'To') + `<select class="search-inp" aria-label="Row ${i + 1} test" title="A test counts its own tries, whatever the dates" onchange="progSetTask(${i},this.value)">
           ${opt('', 'Any test (by dates)', !q.task)}${tasks.map(t => opt(t.id, t.topic, q.task === t.id)).join('')}
         </select><span></span>`
-      : [0, 1, 2].map(k => `<select class="search-inp" aria-label="Row ${i + 1} topic ${k + 1}" ${q.type ? '' : 'disabled'} onchange="_progQ[${i}].topics[${k}]=this.value">
-        ${!q.type ? opt('', '—', true) : opt('', 'None', !q.topics[k]) + topics.map(t => opt(t.topic, t.topic, q.topics[k] === t.topic)).join('')}
-      </select>`).join('') + `
+      : [0, 1, 2].map(k => `<input class="search-inp" list="prog-dl-${_h(q.type)}" aria-label="Row ${i + 1} topic ${k + 1}" autocomplete="off"
+          ${q.type ? '' : 'disabled'} placeholder="${q.type ? 'None · type to search' : '—'}" value="${_h(q.topics[k] || '')}"
+          title="Type part of a topic and pick it from the list. Empty = None (all topics)." onchange="progSetTopic(${i},${k},this)">`).join('') + `
       <select class="search-inp" aria-label="Row ${i + 1} time" ${q.type ? '' : 'disabled'} onchange="_progQ[${i}].days=parseInt(this.value)">
         ${PROG_DAYS.map(([d, t]) => opt(d, t, q.days === d)).join('')}
       </select>`;
@@ -7870,7 +7870,10 @@ function progSearchHtml() {
       ${cells}
       ${i ? `<button class="prog-q-x" title="Remove this row" aria-label="Remove row ${i + 1}" onclick="progRemoveRow(${i})">×</button>` : '<span></span>'}`;
   }).join('');
-  return `<div class="prog-q">
+  // One suggestion list per mode: typing filters it (e.g. "tea" → P1 | Tea & Coffee).
+  const lists = [...new Set(_progQ.map(q => q.type).filter(t => t && t !== 'test'))].map(t =>
+    `<datalist id="prog-dl-${_h(t)}">${(_progTopicsBy[t] || []).map(x => `<option value="${_h(x.topic)}"></option>`).join('')}</datalist>`).join('');
+  return `${lists}<div class="prog-q">
       ${_progQ.every(q => q.type === 'test') ? lbl('Mode') + lbl('From') + lbl('To') + lbl('Test') + '<span></span>'
         : lbl('Mode') + lbl('Topic 1 · From') + lbl('Topic 2 · To') + lbl('Topic 3 · Test') + lbl('Time')}<span></span>
       ${rows}
@@ -7889,6 +7892,22 @@ async function progLoadTopics() {
       _progTopicsBy[t] = (r && r.success) ? (r.data || []) : [];
     } catch (e) { _progTopicsBy[t] = []; }
   }));
+}
+// A typed topic: an exact name (any case), or the only topic containing the
+// text; empty means None. Anything else matches no topic, so say so.
+function progSetTopic(i, k, el) {
+  const v = el.value.trim(), all = (_progTopicsBy[_progQ[i].type] || []).map(t => t.topic);
+  const hit = !v ? '' : all.find(t => t.toLowerCase() === v.toLowerCase())
+    || (all.filter(t => t.toLowerCase().includes(v.toLowerCase())).length === 1 ? all.find(t => t.toLowerCase().includes(v.toLowerCase())) : null);
+  if (hit === null || hit === undefined) {
+    el.style.borderColor = 'var(--red)';
+    toast('No single topic matches "' + v + '". Pick one from the list, or clear the box for None.', 'error', 5000);
+    _progQ[i].topics[k] = '';
+    return;
+  }
+  el.style.borderColor = '';
+  el.value = hit;
+  _progQ[i].topics[k] = hit;
 }
 function progRedrawSearch() { const box = document.getElementById('prog-q'); if (box) box.innerHTML = progSearchHtml(); }
 function progAddRow() { if (_progQ.length < PROG_MAX_ROWS) { _progQ.push(progRow()); progRedrawSearch(); } }
