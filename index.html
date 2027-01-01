@@ -434,6 +434,8 @@ textarea.form-input{resize:vertical;min-height:72px;line-height:1.6}
 /* ── KEY INPUT ── */
 .key-wrap{background:var(--gold-l);border:1.5px solid rgba(251,191,36,.35);border-radius:var(--rl);padding:14px 16px;margin-bottom:16px}
 .key-row{display:flex;gap:8px;align-items:center}
+.key-hint{font-size:12px;line-height:1.5;color:var(--g600);margin-top:6px}
+.key-hint code{background:var(--g100);border-radius:4px;padding:0 4px}
 .key-st{font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px}
 .key-ok{background:var(--green-l);color:var(--green-d)}.key-bad{background:var(--red-l);color:var(--red-d)}
 
@@ -4518,19 +4520,21 @@ function renderPracticeHome(c) {
     <div class="key-wrap">
       <div class="key-title"><span class="key-ic">${ic('key')}</span>Gemini API Key <small style="font-weight:400;color:var(--g600)">(for grading)</small></div>
       <div class="key-row">
-        <input class="form-input" id="gemini-key-inp" type="password" value="${gemKey}" placeholder="Gemini API key (aistudio.google.com)" style="flex:1">
+        <input class="form-input" id="gemini-key-inp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px" value="${_h(gemKey)}" placeholder="Gemini key: AIza…" oninput="keyHint('gemini')">
         <button class="btn btn-primary btn-sm" onclick="saveKey('gemini')">Save</button>
-        ${gemKey ? '<span class="key-st key-ok">✓ Key OK</span>' : '<span class="key-st key-bad">Not set</span>'}
+        ${keyBadge('gemini', gemKey)}
       </div>
+      <div class="key-hint" id="gemini-key-hint">${keyHintHtml('gemini', gemKey)}</div>
       <div style="font-size:11px;color:var(--g600);margin-top:6px">Free at <a href="https://aistudio.google.com" target="_blank">aistudio.google.com</a></div>
     </div>
     <div class="key-wrap">
       <div class="key-title"><span class="key-ic">${ic('key')}</span>Groq API Key <small style="font-weight:400;color:var(--g600)">(for transcription)</small></div>
       <div class="key-row">
-        <input class="form-input" id="groq-key-inp" type="password" value="${groqKey}" placeholder="Groq API key (console.groq.com)" style="flex:1">
+        <input class="form-input" id="groq-key-inp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px" value="${_h(groqKey)}" placeholder="Groq key: gsk_…" oninput="keyHint('groq')">
         <button class="btn btn-primary btn-sm" onclick="saveKey('groq')">Save</button>
-        ${groqKey ? '<span class="key-st key-ok">✓ Key OK</span>' : '<span class="key-st key-bad">Not set</span>'}
+        ${keyBadge('groq', groqKey)}
       </div>
+      <div class="key-hint" id="groq-key-hint">${keyHintHtml('groq', groqKey)}</div>
       <div style="font-size:11px;color:var(--g600);margin-top:6px">Free at <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a></div>
     </div>
     <div class="mode-grid" style="margin-bottom:14px">
@@ -4597,10 +4601,42 @@ function tickGateMsg() {
 // right but every request is refused. Keep printable ASCII only, and check the
 // key with the provider before saving so a bad key is caught here, not at the
 // first recording. Key formats change, so the key's prefix is never checked.
+// Keys are shown in plain text so a student can see what was pasted. A Gemini
+// key starts with "AIza", a Groq key with "gsk_": a key pasted into the wrong
+// box (the usual phone mistake: the second copy didn't take) is named as such.
+const KEY_NAME = { gemini: 'Gemini', groq: 'Groq' };
+const keyKind = v => /^AIza/.test(v) ? 'gemini' : /^gsk_/.test(v) ? 'groq' : '';
+const keyClean = v => String(v || '').replace(/[^\x21-\x7E]/g, '');
+function keyProblem(type, v) {
+  if (!v) return '';
+  const other = type === 'groq' ? 'gemini' : 'groq', kind = keyKind(v);
+  if (kind === other) return 'Đây là key ' + KEY_NAME[other] + ', không phải key ' + KEY_NAME[type] + '. Copy lại key ' + KEY_NAME[type] + ' rồi dán vào ô này. · This is a ' + KEY_NAME[other] + ' key.';
+  const otherVal = keyClean(localStorage.getItem('speak_' + other + '_key'));
+  if (otherVal && otherVal === v && kind !== type) return 'Key này giống hệt key ' + KEY_NAME[other] + ' ở ô kia: bạn chưa copy được key ' + KEY_NAME[type] + '. · Same as your ' + KEY_NAME[other] + ' key.';
+  return '';
+}
+function keyHintHtml(type, raw) {
+  const v = keyClean(raw);
+  if (!v) return 'Dán key vào ô, kiểm tra chữ đầu: key ' + KEY_NAME[type] + ' bắt đầu bằng <code>' + (type === 'groq' ? 'gsk_' : 'AIza') + '</code>.';
+  const bad = keyProblem(type, v);
+  if (bad) return '<span style="color:var(--red-d);font-weight:700">✗ ' + _h(bad) + '</span>';
+  if (keyKind(v) === type) return '<span style="color:var(--green-d,#1E8449)">✓ Đúng dạng key ' + KEY_NAME[type] + ' (' + v.length + ' ký tự). Bấm Save để kiểm tra.</span>';
+  return 'Key ' + KEY_NAME[type] + ' thường bắt đầu bằng <code>' + (type === 'groq' ? 'gsk_' : 'AIza') + '</code>; key này bắt đầu bằng <code>' + _h(v.slice(0, 4)) + '</code>. Kiểm tra lại đã copy đúng chưa.';
+}
+function keyHint(type) {
+  const inp = document.getElementById(type + '-key-inp'), el = document.getElementById(type + '-key-hint');
+  if (inp && el) el.innerHTML = keyHintHtml(type, inp.value);
+}
+function keyBadge(type, saved) {
+  if (!saved) return '<span class="key-st key-bad">Not set</span>';
+  return keyProblem(type, keyClean(saved)) ? '<span class="key-st key-bad">✗ Wrong key</span>' : '<span class="key-st key-ok">✓ Key OK</span>';
+}
 async function saveKey(type) {
   const inp = document.getElementById(type + '-key-inp');
-  const val = String(inp?.value || '').replace(/[^\x21-\x7E]/g, '');
+  const val = keyClean(inp?.value);
   if (!val) return;
+  const bad = keyProblem(type, val);
+  if (bad) { toast(bad, 'error', 9000); keyHint(type); return; }
   let check = 'ok';
   try {
     const r = type === 'groq'
@@ -5694,6 +5730,10 @@ function classifyTranscribeError(e) {
       text: groqLimitText(e && e.rateLimit) + ' Bạn KHÔNG cần báo giáo viên.' };
   }
   // Missing or wrong Groq key — student configuration.
+  if (/invalid.*key|api key|not set groq|401|unauthor/i.test(msg) && keyKind(keyClean(A.groqKey)) === 'gemini') {
+    return { kind: 'key', isApp: false,
+      text: '🔑 Ô Groq key đang chứa key GEMINI (bắt đầu bằng AIza), nên không chuyển giọng nói thành chữ được. Vào Practice, copy key Groq (bắt đầu bằng gsk_) tại console.groq.com/keys và dán vào ô Groq key.' };
+  }
   if (/invalid.*key|api key|not set groq|401|unauthor/i.test(msg)) {
     return { kind: 'key', isApp: false,
       text: '🔑 Groq key của bạn bị Groq từ chối (sai, hết hạn hoặc bị xoá). Vào console.groq.com → API Keys → Create API Key, copy key mới rồi dán vào ô Groq key trong mục Practice (lưu ý: không dán nhầm key Gemini). Bạn KHÔNG cần báo giáo viên.' };
